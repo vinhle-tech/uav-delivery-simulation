@@ -1,134 +1,210 @@
-import { useEffect, useRef, useState } from "react";
-import {
-  SimulationEngine,
-  type Command,
-  type CommandOptions,
-  type SimulationSnapshot,
-} from "@uav/simulation-core";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import AuthGate, { AccountBar } from "./auth/AuthGate";
-import CesiumMap from "./map/CesiumMap";
-import DevicePanel from "./device/DevicePanel";
-import { useSyncedFlight } from "./device/useSyncedFlight";
-import { flightConfigs } from "./data/flightConfigs";
-import { deliveryPoint, drones, station, waypoints } from "./data/demo";
-
-function createEngines(): Record<string, SimulationEngine> {
-  return Object.fromEntries(
-    Object.entries(flightConfigs).map(([id, config]) => [
-      id,
-      new SimulationEngine(config),
-    ]),
-  );
-}
-
-function readSnapshots(
-  engines: Record<string, SimulationEngine>,
-): Record<string, SimulationSnapshot> {
-  return Object.fromEntries(
-    Object.entries(engines).map(([id, engine]) => [id, engine.snapshot()]),
-  );
-}
-
-function formatTime(sec: number): string {
-  const total = Math.floor(sec);
-  return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
-}
-
+import { authFetch } from "./auth/session";
+import MissionMap from "./mission/MissionMap";
+import {
+  active,
+  chooseMission,
+  commands,
+  canConfirmSuccess,
+  envelope,
+  json,
+  readyDevice,
+  type Command,
+  type Drone,
+  type Order,
+  type Mission,
+  type Execution,
+  type Device,
+} from "./mission/mission-client";
+import "./mission/mission.css";
+type Fleet = {
+  drones: Drone[];
+  orders: Order[];
+  missions: Mission[];
+  executions: Execution[];
+  device: Device | null;
+  readAt: number;
+};
+const empty: Fleet = {
+  drones: [],
+  orders: [],
+  missions: [],
+  executions: [],
+  device: null,
+  readAt: 0,
+};
+const get = <T,>(path: string) =>
+  json<T>(authFetch, path, { signal: AbortSignal.timeout(12000) });
+const post = <T,>(path: string, body: object) =>
+  json<T>(authFetch, path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(60000),
+  });
+const describe = (e: unknown) => (e instanceof Error ? e.message : String(e));
 export default function App() {
   return (
     <AuthGate>
-      <FlightDashboard />
+      <Dashboard />
     </AuthGate>
   );
 }
-
-function FlightDashboard() {
-  const enginesRef = useRef<Record<string, SimulationEngine> | null>(null);
-  if (!enginesRef.current) enginesRef.current = createEngines();
-
-  const [snapshots, setSnapshots] = useState<
-    Record<string, SimulationSnapshot>
-  >(() => readSnapshots(enginesRef.current!));
-  const sync = useSyncedFlight();
-  const [selected, setSelected] = useState("uav-01");
-  const [speedMultiplier, setSpeedMultiplier] = useState(4);
-  const [follow, setFollow] = useState(false);
-  const [mapStatus, setMapStatus] = useState<"loading" | "ready" | "error">(
-    "loading",
-  );
-  const [mapError, setMapError] = useState("");
-  const [notice, setNotice] = useState(
-    "Chọn UAV-01 rồi nhấn START để bay thử.",
-  );
-
-  // Ngày 3: scheduler chạy CỤC BỘ trong browser, không phát lệnh tới Backend.
-  // Fixed step 100 ms thời gian thực; tick() trong Core chia tiếp thành các bước 0.1 s.
-  // Khi tab bị throttling, mô phỏng chậm lại thay vì chạy bù đột ngột.
+function Dashboard() {
+  const [fleet, setFleet] = useState<Fleet>(empty),
+    [selected, setSelected] = useState("uav-01"),
+    [orderId, setOrderId] = useState(""),
+    [weight, setWeight] = useState("0.8"),
+    [notice, setNotice] = useState(""),
+    [pollError, setPollError] = useState(""),
+    [mapError, setMapError] = useState(""),
+    [busy, setBusy] = useState(false),
+    [clock, setClock] = useState(Date.now());
+  const inAction = useRef(false),
+    alive = useRef(false),
+    generation = useRef(0);
   useEffect(() => {
-    const id = window.setInterval(() => {
-      const engines = enginesRef.current;
-      if (!engines) return;
-      for (const [key, engine] of Object.entries(engines)) {
-        if (key === "uav-01") continue;
-        engine.tick(0.1 * speedMultiplier);
+    alive.current = true;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const clockTimer = setInterval(() => setClock(Date.now()), 500);
+    async function poll() {
+      const gen = generation.current;
+      try {
+        const [drones, orders, missions, device] = await Promise.all([
+          get<Drone[]>("/api/drones"),
+          get<Order[]>("/api/orders"),
+          get<Mission[]>("/api/missions"),
+          get<Device>("/api/devices/uav-01").catch(() => null),
+        ]);
+        const ids = ["uav-01", "uav-02"]
+          .map((id) => chooseMission(missions, id))
+          .filter((m): m is Mission => !!m);
+        const executions = await Promise.all(
+          ids.map((m) =>
+            get<Execution>(
+              "/api/missions/" + encodeURIComponent(m.id) + "/execution",
+            ),
+          ),
+        );
+        if (!cancelled && gen === generation.current) {
+          setFleet({
+            drones,
+            orders,
+            missions,
+            device,
+            executions,
+            readAt: Date.now(),
+          });
+          setPollError("");
+        }
+      } catch (e) {
+        if (!cancelled && gen === generation.current) setPollError(describe(e));
+      } finally {
+        if (!cancelled) timer = setTimeout(poll, 1000);
       }
-      setSnapshots(readSnapshots(engines));
-    }, 100);
-    return () => window.clearInterval(id);
-  }, [speedMultiplier]);
-
-  function send(command: Command, options: CommandOptions = {}) {
-    if (selected === "uav-01") {
-      void sync.send(
-        command,
-        options.success === undefined ? {} : { success: options.success },
-      );
-      return;
     }
-    const engine = enginesRef.current?.[selected];
-    if (!engine) return;
-    const result = engine.command(command, options);
-    setSnapshots(readSnapshots(enginesRef.current!));
-    setNotice(
-      result.ok
-        ? `${selected.toUpperCase()}: ${command} được chấp nhận.`
-        : `${selected.toUpperCase()}: ${command} bị từ chối — ${result.reason ?? "Không rõ lý do"}`,
-    );
+    void poll();
+    return () => {
+      cancelled = true;
+      alive.current = false;
+      clearTimeout(timer);
+      clearInterval(clockTimer);
+    };
+  }, []);
+  const drone = fleet.drones.find((d) => d.id === selected),
+    mission = chooseMission(fleet.missions, selected),
+    execution = fleet.executions.find((e) => e.mission_id === mission?.id),
+    device = fleet.device,
+    snapshot = execution?.snapshot;
+  const fresh = !!fleet.readAt && clock - fleet.readAt < 5000 && !pollError;
+  const pending = fleet.orders.filter((o) => o.status === "PENDING");
+  const effectiveOrder = pending.some((o) => o.id === orderId)
+    ? orderId
+    : (pending[0]?.id ?? "");
+  const enabled = commands(execution, device);
+  const locked = busy || !fresh;
+  async function action(fn: () => Promise<void>) {
+    if (inAction.current || !fresh) return;
+    inAction.current = true;
+    generation.current++;
+    setBusy(true);
+    setNotice("Đang xử lý…");
+    try {
+      await fn();
+    } catch (e) {
+      if (alive.current)
+        setNotice(
+          describe(e) +
+            " — kiểm tra trạng thái mới trước khi thao tác lại; không tự gửi lại lệnh.",
+        );
+    } finally {
+      generation.current++;
+      inAction.current = false;
+      if (alive.current) {
+        setBusy(false);
+        setFleet((f) => ({ ...f, readAt: 0 }));
+      }
+    }
   }
-
-  const displaySnapshots = sync.data
-    ? { ...snapshots, "uav-01": sync.data.flight }
-    : snapshots;
-  const current = displaySnapshots[selected];
-  const blocked =
-    selected === "uav-01" &&
-    (!sync.connected ||
-      !sync.data ||
-      sync.busy ||
-      sync.data.syncStatus === "SYNCING" ||
-      !!sync.data.fault);
-  const resetBlocked =
-    selected === "uav-01" &&
-    (!sync.connected ||
-      !sync.data ||
-      sync.busy ||
-      sync.data.syncStatus === "SYNCING" ||
-      (!sync.data.fault &&
-        !["IDLE", "COMPLETED", "FAILED"].includes(current.flightState)));
-  const config = flightConfigs[selected];
-  const canStart =
-    current.flightState === "IDLE" && current.droneStatus === "AVAILABLE";
-  const canPause = current.flightState === "EN_ROUTE";
-  const canResume = current.flightState === "PAUSED";
-  const canReturn = ["EN_ROUTE", "PAUSED", "WAITING_FOR_HANDOVER"].includes(
-    current.flightState,
-  );
-  const canHandover = current.flightState === "WAITING_FOR_HANDOVER";
-  const relativeAltitude = Math.max(
-    0,
-    current.position.altitudeM - config.home.altitudeM,
-  );
-
+  function create(e: FormEvent) {
+    e.preventDefault();
+    void action(async () => {
+      const o = await post<Order>("/api/orders", {
+        deliveryPointId: "point-a",
+        weightKg: Number(weight),
+      });
+      if (alive.current) {
+        setOrderId(o.id);
+        setNotice("Đã tạo Order " + o.id);
+      }
+    });
+  }
+  function assign() {
+    const id = selected,
+      order = effectiveOrder;
+    void action(async () => {
+      const m = await post<Mission>("/api/missions", {
+        orderId: order,
+        droneId: id,
+      });
+      if (alive.current) setNotice("Đã tạo Mission " + m.id);
+    });
+  }
+  function send(command: Command, success?: boolean) {
+    if (
+      !execution ||
+      !enabled.includes(command) ||
+      (success === true && !canConfirmSuccess(execution, device))
+    )
+      return;
+    const id = execution.mission_id,
+      body = envelope(
+        command,
+        execution.revision,
+        crypto.randomUUID(),
+        success,
+      );
+    void action(async () => {
+      try {
+        await post(
+          "/api/missions/" + encodeURIComponent(id) + "/execution/commands",
+          body,
+        );
+        if (alive.current) setNotice(command + " thành công · " + id);
+      } catch (e) {
+        throw Error(describe(e) + " · Command ID " + body.commandId);
+      }
+    });
+  }
+  const canAssign =
+    !!drone &&
+    ["uav-01", "uav-02"].includes(selected) &&
+    drone.status === "AVAILABLE" &&
+    !(mission && active(mission)) &&
+    !!effectiveOrder &&
+    (selected !== "uav-01" || readyDevice(device));
   return (
     <div className="shell">
       <aside className="side">
@@ -136,297 +212,204 @@ function FlightDashboard() {
           <div className="brandmark">✈</div>
           <div>
             <b>UAV DELIVERY</b>
-            <span>Simulation System</span>
+            <span>Mission Runtime</span>
           </div>
         </div>
-        <div className="side-scroll">
+        <div className="side-scroll mission-side">
           <AccountBar />
-          <div className="eyebrow">GIAI ĐOẠN 3 · AUTHENTICATION</div>
-          <h1>Mô phỏng UAV 3D</h1>
-          <p className="muted">
-            UAV-01 chạy trên Backend và đồng bộ Wokwi; UAV-02 chạy cục bộ;
-            UAV-03 offline.
-          </p>
-
-          <div className="section-title">
-            ĐỘI UAV <span>{drones.length} thiết bị ảo</span>
-          </div>
+          <h1>Điều phối giao hàng</h1>
+          <p className="muted">PostgreSQL · Server Core · Mô phỏng</p>
+          <div className="section-title">ĐỘI UAV</div>
           <div className="drone-list">
-            {drones.map((d) => {
-              const s = displaySnapshots[d.id];
+            {["uav-01", "uav-02", "uav-03"].map((id) => {
+              const d = fleet.drones.find((x) => x.id === id);
               return (
                 <button
-                  key={d.id}
-                  className={
-                    "drone-card " + (selected === d.id ? "active" : "")
-                  }
-                  type="button"
-                  onClick={() => setSelected(d.id)}
+                  key={id}
+                  className={"drone-card " + (selected === id ? "active" : "")}
+                  onClick={() => setSelected(id)}
                 >
-                  <span className="drone-top">
-                    <b>{d.id.toUpperCase()}</b>
-                    <span
-                      className={
-                        "status-chip " +
-                        (s.droneStatus === "OFFLINE" ? "off" : "ok")
-                      }
-                    >
-                      {s.flightState}
+                  <div className="drone-top">
+                    <b>{id.toUpperCase()}</b>
+                    <span>
+                      {id === "uav-03" ? "Chưa hỗ trợ" : (d?.status ?? "—")}
                     </span>
-                  </span>
-                  <span className="drone-foot">
-                    <span>🔋 {s.batteryPct.toFixed(1)}%</span>
-                    <span>{s.droneStatus}</span>
-                  </span>
+                  </div>
+                  <div className="drone-foot">
+                    Pin DB: {d?.battery_pct ?? "—"}%
+                  </div>
                 </button>
               );
             })}
           </div>
-
-          <div className="section-title">ĐIỀU KHIỂN UAV ĐÃ CHỌN</div>
-          <div className="controls">
-            <button
-              className="control primary"
-              disabled={blocked || !canStart}
-              onClick={() => send("START")}
-            >
-              ▶ START
+          <div className="section-title">1 · TẠO ORDER</div>
+          <form onSubmit={create}>
+            <label>
+              Điểm giao
+              <select disabled>
+                <option>point-a</option>
+              </select>
+            </label>
+            <label>
+              Khối lượng (kg)
+              <input
+                type="number"
+                min="0.01"
+                max="1.5"
+                step="0.01"
+                required
+                value={weight}
+                onChange={(e) => setWeight(e.target.value)}
+              />
+            </label>
+            <button disabled={locked} type="submit">
+              Tạo đơn hàng
             </button>
-            <button
-              className="control"
-              disabled={blocked || !canPause}
-              onClick={() => send("PAUSE")}
+          </form>
+          <div className="section-title">2 · PHÂN CÔNG</div>
+          <label>
+            Đơn đang chờ
+            <select
+              value={effectiveOrder}
+              onChange={(e) => setOrderId(e.target.value)}
+              disabled={busy || !pending.length}
             >
-              ⏸ PAUSE
-            </button>
-            <button
-              className="control"
-              disabled={blocked || !canResume}
-              onClick={() => send("RESUME")}
-            >
-              ⏵ RESUME
-            </button>
-            <button
-              className="control"
-              disabled={blocked || !canReturn}
-              onClick={() => send("RETURN_HOME")}
-            >
-              ↩ RETURN HOME
-            </button>
-            <button
-              className="control success"
-              disabled={blocked || !canHandover}
-              onClick={() => send("CONFIRM_HANDOVER", { success: true })}
-            >
-              ✓ ĐÃ BÀN GIAO
-            </button>
-            <button
-              className="control danger"
-              disabled={blocked || !canHandover}
-              onClick={() => send("CONFIRM_HANDOVER", { success: false })}
-            >
-              ✕ GIAO THẤT BẠI
-            </button>
-            <button
-              className="control wide"
-              disabled={resetBlocked}
-              onClick={() => send("RESET")}
-            >
-              ↺ RESET UAV ĐÃ CHỌN
-            </button>
-          </div>
-
-          <div className="section-title">TỐC ĐỘ THỜI GIAN MÔ PHỎNG</div>
-          <div className="speed-list" role="group" aria-label="Tốc độ mô phỏng">
-            {[1, 4, 8].map((n) => (
+              {!pending.length && (
+                <option value="">Không có Order PENDING</option>
+              )}
+              {pending.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.id} · {o.weight_kg} kg
+                </option>
+              ))}
+            </select>
+          </label>
+          <button disabled={locked || !canAssign} onClick={assign}>
+            Phân công {selected.toUpperCase()}
+          </button>
+          <div className="section-title">3 · ĐIỀU KHIỂN MISSION</div>
+          <div className="mission-id">{mission?.id ?? "Chưa có Mission"}</div>
+          <div className="mission-actions">
+            {(
+              [
+                "START",
+                "PAUSE",
+                "RESUME",
+                "RETURN_HOME",
+                "UNLOCK",
+                "LOCK",
+              ] as Command[]
+            ).map((c) => (
               <button
-                key={n}
-                className={
-                  "speed-button " +
-                  ((selected === "uav-01"
-                    ? sync.data?.speed
-                    : speedMultiplier) === n
-                    ? "selected"
-                    : "")
-                }
-                type="button"
-                disabled={
-                  selected === "uav-01" && (!sync.connected || sync.busy)
-                }
-                onClick={() =>
-                  selected === "uav-01"
-                    ? void sync.send("SPEED", { value: n })
-                    : setSpeedMultiplier(n)
-                }
+                key={c}
+                disabled={locked || !enabled.includes(c)}
+                onClick={() => send(c)}
               >
-                {n}×
+                {c}
               </button>
             ))}
+            <button
+              disabled={locked || !canConfirmSuccess(execution, device)}
+              onClick={() => send("CONFIRM_HANDOVER", true)}
+            >
+              Đã bàn giao
+            </button>
+            <button
+              disabled={locked || !enabled.includes("CONFIRM_HANDOVER")}
+              onClick={() => send("CONFIRM_HANDOVER", false)}
+            >
+              Giao thất bại
+            </button>
           </div>
-          <p className="footnote">
-            1× = 0,1 giây mô phỏng mỗi 100 ms thực. Tab chạy nền có thể chậm
-            hơn.
+          <p className="muted">
+            Không RESET demo. Chuyến bay lỗi cần quy trình khôi phục riêng.
           </p>
-
-          <div className="info">
-            <b>
-              UAV-01 SYNC:{" "}
-              {!sync.connected
-                ? "BACKEND OFFLINE"
-                : (sync.data?.syncStatus ?? "CONNECTING")}
-            </b>
-            <br />
-            Mode ESP32: {sync.data?.deviceMode ?? "—"}
-            <br />
-            {sync.data?.fault ?? ""}
-            <br />
-            {sync.notice}
-            <br />
-            Nếu FAULT: khôi phục kết nối, RESET để bắt đầu lại demo.
-          </div>
-          <DevicePanel />
-          <div className="section-title">TRẠM & TUYẾN ĐƯỜNG</div>
-          <div className="fact">
-            <span>Trạm</span>
-            <b>{station.id.toUpperCase()}</b>
-          </div>
-          <div className="fact">
-            <span>Điểm giao</span>
-            <b>{deliveryPoint.id.toUpperCase()}</b>
-          </div>
-          <div className="fact">
-            <span>Waypoint mẫu</span>
-            <b>{waypoints.length}</b>
-          </div>
-          <div className="info">
-            UAV-03 cố ý OFFLINE để kiểm tra việc từ chối START. RESET UAV-01 yêu
-            cầu ESP32 xác nhận về IDLE; UAV-02 reset cục bộ.
-          </div>
         </div>
       </aside>
-
       <main className="main">
         <header className="topbar">
           <div>
-            <strong>Giám sát chuyến bay – CesiumJS</strong>
-            <span>Hà Nội · Dữ liệu giả lập phục vụ học tập</span>
+            <strong>Giám sát Mission · CesiumJS</strong>
+            <span>Hai UAV chạy trên Backend, tốc độ do Scheduler quản lý</span>
           </div>
-          <div className="topright">
-            <span className={"app-indicator " + mapStatus}>
-              {mapStatus === "ready"
-                ? "● Bản đồ sẵn sàng"
-                : mapStatus === "error"
-                  ? "● Lỗi Cesium"
-                  : "● Đang tải Cesium..."}
-            </span>
-          </div>
+          <span className={"app-indicator " + (fresh ? "ready" : "error")}>
+            {fresh ? "● Đồng bộ Backend" : "● Đang chờ dữ liệu mới"}
+          </span>
         </header>
-
-        <div className="status-line" role="status" aria-live="polite">
-          {selected === "uav-01" ? sync.notice : notice}
+        <div className="mission-notice" role="status">
+          {pollError || notice || "Chọn UAV và tạo hoặc tiếp tục Mission."}
+          {!fresh && " · Điều khiển bị khóa khi dữ liệu cũ."}
         </div>
         <div className="map-layout">
           <section className="map-card">
-            <CesiumMap
-              snapshots={displaySnapshots}
-              selectedDroneId={selected}
-              follow={follow}
-              onFollowChange={setFollow}
-              onReady={() => setMapStatus("ready")}
-              onError={(e) => {
-                setMapError(e);
-                setMapStatus("error");
-              }}
+            <MissionMap
+              drones={fleet.drones}
+              executions={fleet.executions}
+              selected={selected}
+              onError={setMapError}
             />
-            {mapStatus === "error" && (
-              <div className="error-overlay">
-                <b>Không thể khởi tạo CesiumJS</b>
-                <p>{mapError}</p>
-                <p>Kiểm tra WebGL và Console (F12).</p>
-              </div>
-            )}
+            {mapError && <div className="error-overlay">{mapError}</div>}
             <div className="map-caption">
-              Backend (UAV-01) / Local Core (UAV-02) → snapshot → Cesium; không
-              dùng để điều khiển UAV thật.
+              UAV sẵn sàng sau khi kết thúc nhiệm vụ được hiển thị tại trạm. UAV
+              đang thực hiện nhiệm vụ sử dụng vị trí từ Backend. Lịch sử chuyến
+              bay được giữ nguyên.
             </div>
           </section>
-
           <aside className="telemetry">
-            <div className="panel-heading">
-              <span>TELEMETRY TỪ SIMULATION CORE</span>
-              <span className="pill">
-                {selected === "uav-01" ? "SERVER CORE" : "LOCAL CORE"}
-              </span>
-            </div>
-            <h2>{current.droneId.toUpperCase()}</h2>
-            <div className="metric">
-              <span>Flight State</span>
-              <b className="state-value">{current.flightState}</b>
-            </div>
-            <div className="metric">
-              <span>Mission Status</span>
-              <b>{current.missionStatus}</b>
-            </div>
-            <div className="metric">
-              <span>Order Status</span>
-              <b>{current.orderStatus}</b>
-            </div>
-            <div className="metric">
-              <span>Drone Status</span>
-              <b>{current.droneStatus}</b>
-            </div>
-            <div className="metric">
-              <span>Pin giả lập</span>
-              <b>{current.batteryPct.toFixed(1)}%</b>
-            </div>
-            <div className="metric">
-              <span>Vận tốc ngang</span>
-              <b>{current.speedMps.toFixed(2)} m/s</b>
-            </div>
-            <div className="metric">
-              <span>Độ cao so với trạm</span>
-              <b>{relativeAltitude.toFixed(1)} m</b>
-            </div>
-            <div className="metric">
-              <span>Quãng đường</span>
-              <b>{current.distanceTravelledM.toFixed(1)} m</b>
-            </div>
-            <div className="metric">
-              <span>Thời gian mô phỏng</span>
-              <b>{formatTime(current.simTimeSec)}</b>
-            </div>
-            <div className="metric">
-              <span>Mục tiêu</span>
-              <b>{current.targetId ?? "—"}</b>
-            </div>
-            <div className="metric">
-              <span>GPS (lon, lat)</span>
-              <b className="coords">
-                {current.position.lon.toFixed(5)},{" "}
-                {current.position.lat.toFixed(5)}
-              </b>
-            </div>
-            <div className="metric">
-              <span>Mission ID</span>
-              <b>{current.missionId}</b>
-            </div>
-            {current.lastError && (
-              <div className="error-note">{current.lastError}</div>
-            )}
-            <div className="section-title">NHẬT KÝ CHUYỂN TRẠNG THÁI</div>
-            <div className="event-log" aria-label="Nhật ký chuyển trạng thái">
-              {current.events.length ? (
-                current.events
-                  .slice(-6)
-                  .reverse()
-                  .map((line, i) => <div key={`${i}-${line}`}>{line}</div>)
-              ) : (
-                <span>Chưa có sự kiện.</span>
-              )}
-            </div>
-            <div className="alert">
-              Các chỉ số bay là mô phỏng từ Core; pin ADC/IMU xem Device Panel
-              riêng. Không ghi Mission vào PostgreSQL.
+            <div className="panel-heading">POSTGRESQL / SERVER CORE</div>
+            <h2>{selected.toUpperCase()}</h2>
+            {Object.entries({
+              Mission: execution?.mission_id,
+              Order: execution?.order_id,
+              "Mission status": execution?.mission_status,
+              "Order status": execution?.order_status,
+              "Drone status": drone?.status,
+              Execution: execution?.execution_status,
+              Revision: execution?.revision,
+              "Flight state (snapshot)": snapshot?.flightState,
+              "Pin mô phỏng": snapshot
+                ? `${snapshot.batteryPct.toFixed(1)}%`
+                : undefined,
+              "Vận tốc": snapshot
+                ? `${snapshot.speedMps.toFixed(1)} m/s`
+                : undefined,
+              "Cao độ": snapshot
+                ? `${snapshot.position.altitudeM.toFixed(1)} m`
+                : undefined,
+              "Thời gian mô phỏng": snapshot
+                ? `${snapshot.simTimeSec.toFixed(1)} s`
+                : undefined,
+              Fault: execution?.fault_code,
+            }).map(([k, v]) => (
+              <div className="metric" key={k}>
+                <span>{k}</span>
+                <b>{v ?? "—"}</b>
+              </div>
+            ))}
+            <div className="section-title">ESP32 · UAV-01</div>
+            {Object.entries({
+              "Kết nối": device?.status,
+              Mode: device?.telemetry?.deviceMode,
+              "Pin ADC": device?.telemetry?.batterySimPct,
+              IMU: device?.telemetry?.imuReady ? "READY" : undefined,
+              Servo: device?.telemetry?.cargoLock,
+              PWM: device?.telemetry?.motorPwm.join(" / "),
+              Seq: device?.telemetry?.seq,
+              "Hardware fault": device?.hardwareFault,
+            }).map(([k, v]) => (
+              <div className="metric" key={k}>
+                <span>{k}</span>
+                <b>{v ?? "—"}</b>
+              </div>
+            ))}
+            <div className="section-title">NHẬT KÝ SNAPSHOT</div>
+            <div className="event-log">
+              {snapshot?.events
+                .slice(-6)
+                .reverse()
+                .map((e, i) => (
+                  <div key={i}>{e}</div>
+                ))}
             </div>
           </aside>
         </div>

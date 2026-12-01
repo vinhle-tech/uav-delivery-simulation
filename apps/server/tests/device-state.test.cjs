@@ -6,6 +6,15 @@ const lock={commandId:'cmd1',value:'LOCK'};
 test('valid telemetry and online',()=>{const {state}=setup();assert.equal(state.snapshot().status,'ONLINE');assert.equal(state.snapshot().telemetry.seq,1);});
 test('invalid shape / wrong device / retained',()=>{const {state}=setup();assert.equal(state.acceptTelemetry({...sample(2),batterySimPct:101}),false);assert.equal(state.acceptTelemetry({...sample(2),deviceId:'uav-02'}),false);assert.equal(state.acceptTelemetry(sample(2),true),false);});
 test('duplicate and out-of-order',()=>{const {state}=setup();assert.equal(state.acceptTelemetry(sample(2,2000)),true);assert.equal(state.acceptTelemetry(sample()),false);assert.equal(state.acceptTelemetry(sample(2,2000)),false);});
+test('rejected telemetry records a reason without advancing the freshness clock',()=>{
+ const {state,advance}=setup();
+ advance(4000);
+ assert.equal(state.acceptTelemetry(sample()),false);
+ assert.deepEqual(state.snapshot().lastTelemetryRejection,{reason:'NON_MONOTONIC',at:14000});
+ assert.equal(state.snapshot().receivedAt,10000);
+ advance(4001);
+ assert.equal(state.snapshot().status,'STALE');
+});
 test('stale and reboot recovery',()=>{const {state,advance}=setup();state.acceptTelemetry(sample(50,50000));advance(8001);assert.equal(state.snapshot().status,'STALE');assert.equal(state.acceptTelemetry(sample()),true);assert.equal(state.snapshot().status,'ONLINE');});
 test('allowlist and one pending',()=>{const {state}=setup();assert.equal(state.submit({commandId:'x',value:'START'}).http,400);assert.equal(state.submit(lock).http,202);assert.equal(state.submit({commandId:'y',value:'LOCK'}).http,409);});
 test('ACK correlation and expected lock',()=>{const {state}=setup();state.submit(lock);assert.equal(state.acceptAck(ack('wrong')),false);assert.equal(state.acceptAck(ack('cmd1','ACK','UNLOCKED')),false);assert.equal(state.acceptAck(ack()),true);assert.equal(state.snapshot().lastCommand.status,'ACK');});

@@ -22,9 +22,13 @@ constexpr int PIN_BUZZER = 23;
 constexpr int PIN_ALARM_LED = 5;
 constexpr int PIN_ONLINE_LED = 19;
 const int MOTOR_PINS[4] = {25, 26, 27, 14};
+// Motor PWM drives simulation LEDs. Limit LEDC edges to keep Wokwi telemetry timely.
+constexpr unsigned long MOTOR_LED_PWM_HZ = 20;
 
 constexpr int LOW_BATTERY_THRESHOLD = 30;
 constexpr unsigned long TELEMETRY_INTERVAL_MS = 1000;
+// Wokwi advances more slowly with PWM active; keep wall-clock samples inside the backend lease.
+constexpr unsigned long MOTION_TELEMETRY_INTERVAL_MS = 200;
 constexpr unsigned long RETRY_INTERVAL_MS = 5000;
 
 WiFiClientSecure transport;
@@ -39,6 +43,7 @@ const char *localMode = "IDLE";
 int motorPwm[4] = {0, 0, 0, 0};
 unsigned long telemetrySeq = 0;
 unsigned long lastTelemetryMs = 0;
+bool telemetryAfterAck = false;
 unsigned long lastMqttRetryMs = 0;
 unsigned long lastAlarmMs = 0;
 unsigned long lastWifiRetryMs = 0;
@@ -93,6 +98,7 @@ void sendAck(const String &commandId, bool ok, const char *reason) {
   lastCommandId = commandId;
   lastAckJson = buffer;
   bool published = mqtt.publish(ackTopic.c_str(), buffer);
+  if (ok && published) telemetryAfterAck = true;
   Serial.printf("COMMAND %s: %s -> ACK published=%s\n", commandId.c_str(),
                 ok ? "ACK" : "NACK", published ? "YES" : "NO");
 }
@@ -287,6 +293,7 @@ void setup() {
   pinMode(PIN_ONLINE_LED, OUTPUT);
   pinMode(PIN_BUZZER, OUTPUT);
   for (int pin : MOTOR_PINS) pinMode(pin, OUTPUT);
+  analogWriteFrequency(MOTOR_LED_PWM_HZ);
   setMotorDemand(false);
 
   cargoServo.setPeriodHertz(50);
@@ -345,7 +352,9 @@ void loop() {
   }
   if (mqtt.connected()) {
     mqtt.loop();
-    if (millis() - lastTelemetryMs >= TELEMETRY_INTERVAL_MS) {
+    const unsigned long interval = motorEnabled ? MOTION_TELEMETRY_INTERVAL_MS : TELEMETRY_INTERVAL_MS;
+    if (telemetryAfterAck || millis() - lastTelemetryMs >= interval) {
+      telemetryAfterAck = false;
       lastTelemetryMs = millis();
       readAndPublishTelemetry();
     }

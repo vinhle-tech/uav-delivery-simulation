@@ -1,4 +1,5 @@
-// Day 5 local demo: v1 contracts, no changes to flight/DB state.
+// Supports legacy v1 and runtime v2 devices.
+const { traceStart } = require('./simulation/start-diagnostics');
 const exact = (o, keys) => o && typeof o === 'object' && !Array.isArray(o) && Object.keys(o).length === keys.length && keys.every(k => Object.hasOwn(o,k));
 const integer = n => Number.isSafeInteger(n) && n >= 0;
 const lock = x => ['LOCKED','UNLOCKED'].includes(x);
@@ -19,27 +20,38 @@ const ackValid=a=>{
   return id(bootId)&&modes.includes(rest.deviceMode)&&ackV1({...rest,schemaVersion:1,deviceMode:'IDLE'});
 };
 function createDeviceState({now=Date.now, emit=()=>{}, publish=()=>{}}={}) {
-  let ready=false, telemetry=null, receivedAt=null, fresh=false, pending=null, lastCommand=null, revision=0;
+  let ready=false, telemetry=null, receivedAt=null, lastTelemetryRejection=null, fresh=false, pending=null, lastCommand=null, revision=0;
   const retiredBoots=new Set();
   const records=new Map(); // bounded per process, no retransmission of command IDs
   const status=()=>!ready?'OFFLINE':fresh && receivedAt!==null && now()-receivedAt<8000?'ONLINE':receivedAt===null?'OFFLINE':'STALE';
-  const snapshot=()=>({deviceId:'uav-01',brokerReady:ready,status:status(),telemetry,receivedAt,lastCommand,revision});
+  const snapshot=()=>({deviceId:'uav-01',brokerReady:ready,status:status(),telemetry,receivedAt,lastTelemetryRejection,lastCommand,revision});
   function announce(event){revision++; emit(event,snapshot());}
-  function finish(state,reason,ack=null){if(!pending)return; const rec={...pending,status:state,reason,ack,finishedAt:now()}; records.set(rec.commandId,rec); pending=null; lastCommand=rec; announce('device:ack');}
+  function finish(state,reason,ack=null){if(!pending)return; const rec={...pending,status:state,reason,ack,...(ack?{ackTelemetrySeq:telemetry.seq}:{}),finishedAt:now()}; records.set(rec.commandId,rec); pending=null; lastCommand=rec; announce('device:ack');}
   function setReady(v){if(ready===v)return; ready=v; fresh=false; if(!v)finish('UNKNOWN','BROKER_DISCONNECTED'); announce('device:status');}
-  function acceptTelemetry(t,retained=false){if(!ready||retained||!telemetryValid(t))return false;
-    if(t.schemaVersion===2&&retiredBoots.has(t.bootId))return false;
-    if(telemetry?.schemaVersion===2&&t.schemaVersion!==2)return false;
+  function rejectTelemetry(reason){lastTelemetryRejection={reason,at:now()};return false;}
+  function acceptTelemetry(t,retained=false){
+    if(!ready)return rejectTelemetry('BROKER_NOT_READY');
+    if(retained)return rejectTelemetry('RETAINED');
+    if(!telemetryValid(t))return rejectTelemetry('INVALID_TELEMETRY');
+    if(t.schemaVersion===2&&retiredBoots.has(t.bootId))return rejectTelemetry('RETIRED_BOOT');
+    if(telemetry?.schemaVersion===2&&t.schemaVersion!==2)return rejectTelemetry('SCHEMA_DOWNGRADE');
     if(telemetry&&t.schemaVersion===2&&t.bootId!==telemetry.bootId){
       if(telemetry.bootId){retiredBoots.add(telemetry.bootId);if(retiredBoots.size>128)retiredBoots.delete(retiredBoots.values().next().value);}
       finish('UNKNOWN','DEVICE_REBOOTED');
-    }else if(telemetry){const forward=t.seq>telemetry.seq && t.uptimeMs>=telemetry.uptimeMs; const restart=t.schemaVersion===1 && receivedAt!==null && now()-receivedAt>=8000 && t.seq<telemetry.seq && t.uptimeMs<telemetry.uptimeMs; if(!forward&&!restart)return false;}
-    telemetry=t;receivedAt=now();fresh=true;announce('device:telemetry');return true;
+    }else if(telemetry){const forward=t.seq>telemetry.seq && t.uptimeMs>=telemetry.uptimeMs; const restart=t.schemaVersion===1 && receivedAt!==null && now()-receivedAt>=8000 && t.seq<telemetry.seq && t.uptimeMs<telemetry.uptimeMs; if(!forward&&!restart)return rejectTelemetry('NON_MONOTONIC');}
+    telemetry=t;receivedAt=now();fresh=true;traceStart('telemetry.accepted',{seq:t.seq,bootId:t.bootId,uptimeMs:t.uptimeMs,mode:t.deviceMode,pwm:t.motorPwm,battery:t.batterySimPct,imu:t.imuReady,cargo:t.cargoLock});announce('device:telemetry');return true;
   }
-  function acceptAck(a,retained=false){if(!ready||retained||!ackValid(a)||!pending||a.commandId!==pending.commandId||now()>=pending.deadline)return false;
-    if(pending.bootId&&(a.schemaVersion!==2||a.bootId!==pending.bootId))return false;
-    if(a.status==='ACK' && pending.kind==='flight' && a.deviceMode!==pending.value)return false;
-    if(a.status==='ACK' && pending.kind!=='flight' && a.cargoLock!==(pending.value==='LOCK'?'LOCKED':'UNLOCKED'))return false;
+  function acceptAck(a,retained=false){
+    const context={seq:telemetry?.seq,pendingId:pending?.commandId};
+    const reject=reason=>{traceStart('ack.rejected',{...context,commandId:id(a?.commandId)?a.commandId:undefined,reason});return false;};
+    if(!ready||retained)return reject('BROKER_NOT_READY_OR_RETAINED');
+    if(!ackValid(a))return reject('INVALID_ACK');
+    if(!pending||a.commandId!==pending.commandId)return reject('COMMAND_MISMATCH');
+    if(now()>=pending.deadline)return reject('ACK_DEADLINE');
+    if(pending.bootId&&(a.schemaVersion!==2||a.bootId!==pending.bootId))return reject('BOOT_MISMATCH');
+    if(a.status==='ACK' && pending.kind==='flight' && a.deviceMode!==pending.value)return reject('MODE_MISMATCH');
+    if(a.status==='ACK' && pending.kind!=='flight' && a.cargoLock!==(pending.value==='LOCK'?'LOCKED':'UNLOCKED'))return reject('CARGO_MISMATCH');
+    traceStart('ack.accepted',{...context,commandId:a.commandId,bootId:a.bootId,status:a.status,mode:a.deviceMode});
     finish(a.status,a.reason,a);return true;
   }
   function submit(body,kind='cargo'){
