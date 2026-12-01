@@ -2,6 +2,8 @@
 
 Nghiệm thu ngày 2026-12-01 trên nhánh `feature/phase3`, database `uav_delivery_phase3_test`. SIT 7.1–7.6 và 7.8 PASS. SIT 7.7 **PASS WITH ACCEPTED EXCEPTION**. Mã phê duyệt cho cả hai giao dịch là `PHASE3-LEGACY-RECONCILIATION-20261201`.
 
+Tài liệu này giữ số liệu tại checkpoint Phase 3. Sau checkpoint đã áp dụng migration 004 và nghiệm thu Software Charging lẫn Hardware Charging trên Phase 3; các ca lỗi hardware đã được kiểm thử riêng trên database cô lập. Xem [tiến độ Station Charging](../04-database-api/station-charging.md#kết-quả-kiểm-thử) và [phương án Hybrid UAV-03](../03-simulation/hybrid-uav03-plan.md).
+
 - Dry-run khớp đúng một hàng cho mỗi giao dịch. Bằng chứng trước/sau được lưu cục bộ tại `apps/client/test-results/phase3-legacy-reconciliation.json` trong vùng Git ignore.
 - Audit #252 (`LEGACY_DRONE_STATUS_CORRECTED`) ghi UAV-03 BUSY → MAINTENANCE, giữ pin 85% và `station-01`. UAV-01 vẫn AVAILABLE 61,25%, UAV-02 vẫn AVAILABLE 52,68%; cả hai bản ghi UAV giữ nguyên.
 - Audit #253 (`LEGACY_ORDER_OUTCOME_UNVERIFIED`) đánh dấu đúng cặp `ord-45773963` ASSIGNED và `mis-f9e5e66c` COMPLETED, version 5. So sánh toàn bộ hai bản ghi trước/sau khớp. Vẫn 0 Execution và 0 Delivery Confirmation cho cặp legacy. Cả hai event lưu đúng mã phê duyệt và tác nhân DB.

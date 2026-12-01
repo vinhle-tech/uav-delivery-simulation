@@ -263,6 +263,8 @@ Invoke-RestMethod -Uri http://127.0.0.1:3000/api/orders -Method Post -ContentTyp
 
 ## 7. Liên kết tài liệu và nghiệm thu
 
+- [API sạc tại trạm cho UAV-01 và UAV-02](station-charging.md#api) gồm trạng thái, tạo và dừng phiên, tiến độ và lịch sử. Hai route xác nhận vị trí tại trạm yêu cầu ADMIN. Các route được bật sau migration 004.
+
 - `database-design.md`: bảng, FK, index, transaction.
 - `socket-events.md`: tên sự kiện realtime và payload.
 - `../01-requirements/SRS.md`: FR-03, FR-04, FR-05, FR-07, FR-08, FR-09.

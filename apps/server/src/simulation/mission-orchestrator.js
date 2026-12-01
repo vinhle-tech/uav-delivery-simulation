@@ -28,6 +28,7 @@ class MissionOrchestrator {
    if(!hw&&['LOCK','UNLOCK'].includes(r.command))fail('INVALID_COMMAND','Cargo only on hardware',400);
    const saved=await this.store.receipt(db,id,r.commandId);
    if(saved){if(saved.actor_user_id!==r.actorUserId||!isDeepStrictEqual(saved.request,r))fail('COMMAND_ID_CONFLICT','Command ID already used');return {...saved.result,replayed:true};}
+   if(r.command==='START'&&ctx.drone==='CHARGING')fail('DRONE_CHARGING','UAV is charging');
    if(old&&old.execution_status!=='ACTIVE')fail('EXECUTION_TERMINAL','Execution is not active');
    if(old&&!this.current(ctx)){touched=true;hw?.stop('ENGINE_STATE_LOST');next=await this.interrupt(db,ctx,'ENGINE_STATE_LOST');return {ok:false,code:'ENGINE_STATE_LOST',revision:next.revision,snapshot:next.snapshot,executionStatus:next.execution_status};}
    if(r.expectedRevision!==(old?.revision??0))fail('REVISION_CONFLICT','Refresh current revision');

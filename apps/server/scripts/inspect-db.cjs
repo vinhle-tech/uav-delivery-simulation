@@ -60,6 +60,22 @@ const queries = {
     FROM public.incidents i LEFT JOIN public.missions m ON m.id = i.mission_id
     WHERE i.mission_id IS NOT NULL AND i.drone_id IS DISTINCT FROM m.drone_id
     ORDER BY 1, 2`,
+  charging: `
+    SELECT 'CHARGING_DRONE_WITHOUT_SESSION' AS issue, d.id AS entity_id, d.status AS observed
+    FROM public.drones d WHERE d.status = 'CHARGING' AND NOT EXISTS (
+      SELECT 1 FROM public.charging_sessions c WHERE c.drone_id=d.id AND c.status='CHARGING')
+    UNION ALL
+    SELECT 'CHARGING_SESSION_FLEET_MISMATCH', c.id::text, d.status
+    FROM public.charging_sessions c JOIN public.drones d ON d.id=c.drone_id
+    WHERE c.status='CHARGING' AND (d.status<>'CHARGING' OR d.station_id<>c.station_id
+      OR d.battery_pct<>c.current_battery_pct OR d.id NOT IN ('uav-01','uav-02'))
+    UNION ALL
+    SELECT 'CHARGING_SESSION_MISSION_CONFLICT', c.id::text, m.id
+    FROM public.charging_sessions c JOIN public.missions m ON m.drone_id=c.drone_id
+    LEFT JOIN public.mission_executions e ON e.mission_id=m.id
+    WHERE c.status='CHARGING' AND (m.status IN ('READY','IN_PROGRESS','PAUSED','RETURNING','INTERRUPTED')
+      OR e.execution_status='ACTIVE')
+    ORDER BY 1, 2`,
   executions: `
     SELECT 'EXECUTION_MISSION_STATUS_MISMATCH' AS issue, e.mission_id AS entity_id,
       concat_ws(' / ', e.execution_status, m.status) AS observed
@@ -108,10 +124,13 @@ async function main() {
     for (const section of sections.length ? new Set(sections) : Object.keys(queries)) {
       if (section === "connection") continue;
       step = "query " + section;
-      if (section === "executions") {
-        const { rows } = await client.query("SELECT to_regclass('public.mission_executions') IS NOT NULL AS present");
-        if (!rows[0].present) {
-          result.executions = { skipped: "public.mission_executions is missing" };
+      if (section === "executions" || section === "charging") {
+        const tables = section === "executions"
+          ? ["public.mission_executions"]
+          : ["public.mission_executions", "public.charging_sessions"];
+        const { rows } = await client.query("SELECT name FROM unnest($1::text[]) t(name) WHERE to_regclass(name) IS NULL", [tables]);
+        if (rows.length) {
+          result[section] = { skipped: rows.map(row => row.name).join(", ") + " is missing" };
           continue;
         }
       }

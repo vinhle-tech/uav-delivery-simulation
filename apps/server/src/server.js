@@ -21,6 +21,10 @@ app.use('/api/demo',authorizeRoles('ADMIN'));
 const {loadCore}=require('./simulation/mission-config');
 const {createUnifiedRuntime,attachUnifiedRoutes}=require('./simulation/unified-runtime');
 const {connectHardware}=require('./simulation/hardware-mqtt');
+const {createScheduler}=require('./simulation/software-runtime');
+const {createChargingStore}=require('./repositories/charging.repository');
+const {createChargingService}=require('./services/charging.service');
+const {attachChargingRoutes}=require('./routes/charging.routes');
 let transport;
 realtime.on('connection',socket=>socket.emit('server:hello',{message:'Connected to UAV API demo',demoOnly:true}));
 async function start(){
@@ -31,9 +35,20 @@ async function start(){
  transport=config.mqttEnabled?connectHardware(realtime):null;
  const runtime=createUnifiedRuntime({pool,core,realtime,hardware:transport?.hardware});
  const recovered=await runtime.recover();
+ const chargingStore=createChargingStore(pool);
+ const charging=await chargingStore.available()?createChargingService({
+  store:chargingStore,hardware:transport?.hardware,
+  rate:Number(process.env.STATION_CHARGE_PCT_PER_MINUTE??10),
+ }):null;
+ const chargingScheduler=charging&&createScheduler({
+  activeIds:chargingStore.activeIds,tick:id=>charging.tick(id),intervalMs:1000,
+  onError:e=>console.error('[CHARGING TICK]',e.code||e.name),
+ });
  attachUnifiedRoutes(app,runtime);
+ attachChargingRoutes(app,charging);
  require('./routes/business.routes')(app,realtime);
  runtime.start();
+ chargingScheduler?.start();
  console.log(`[MISSION RUNTIME] UAV-01/02 READY | recovered=${recovered} | MQTT=${config.mqttEnabled?'enabled':'disabled'}`);
  app.use((req,res)=>fail(res,404,'NOT_FOUND','Endpoint không tồn tại'));
  app.use(errorHandler);

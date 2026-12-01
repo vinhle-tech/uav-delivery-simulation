@@ -33,7 +33,7 @@ chặng cuối trên Web, Mobile và Desktop.
 
 Phase 3 đã hoàn tất SIT. Các bước 7.1–7.6 và 7.8 PASS. Bước 7.7 **PASS WITH ACCEPTED EXCEPTION** vì một Order demo lịch sử đã được đối soát, kết quả giao hàng chưa xác định.
 
-Kế hoạch tiếp theo là hoàn thiện ứng dụng Windows Desktop và Android, kiểm thử chung Web/Windows/Android, cập nhật tài liệu và chuẩn bị demo. Sạc mô phỏng tại trạm là hạng mục ưu tiên còn thiếu.
+Station Charging đã nghiệm thu trên database Phase 3 sau migration 004. UAV-02 sạc bằng Backend Scheduler, UAV-01 dùng ADC ESP32 khi tăng biến trở Wokwi. Hai UAV đã được thu hồi mô phỏng qua API ADMIN có audit và đã sạc tới 100% trong ca thử live. Tiếp theo là mở rộng Software Runtime cho UAV-03 theo kiến trúc Hybrid Simulation, rồi tiếp tục kế hoạch đa nền tảng.
 
 ## 6. Khởi động Phase 3
 
@@ -48,3 +48,7 @@ npm.cmd --prefix apps/server start
 Trong terminal khác, chạy `npm.cmd --prefix apps/client run dev` rồi mở `http://127.0.0.1:5173`. Để thử riêng Software Runtime của UAV-02, đặt `MQTT_ENABLED=false` trước khi chạy Backend. Với UAV-01, dùng `wokwi.toml` trong `experiments/embedded-wokwi/synchronized-uav/` để mở đúng một phiên Wokwi, rồi đợi thiết bị ONLINE ở IDLE trước khi START.
 
 Xem [bàn giao Phase 3](docs/07-testing/phase3-acceptance.md) và [báo cáo SIT](docs/07-testing/phase3-system-integration.md) để biết cách build firmware, phục hồi Mission và đối chiếu dữ liệu.
+
+Xem [sạc tại trạm](docs/04-database-api/station-charging.md) để biết điều kiện về trạm, quyền ADMIN thu hồi UAV-01/UAV-02, cấu hình tốc độ sạc UAV-02 và cách điều chỉnh biến trở UAV-01.
+
+Xem [kế hoạch Hybrid Simulation](docs/03-simulation/hybrid-uav03-plan.md) để biết phạm vi mở rộng Software Runtime cho UAV-03 và tiêu chí kiểm thử. Mô hình tiếp theo dùng một ESP32 cho UAV-01.

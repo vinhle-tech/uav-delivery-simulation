@@ -12,6 +12,11 @@
 | BR-08 | Giao hàng thành công != UAV đã về trạm                                 | Hai trạng thái riêng      |
 | BR-09 | Lệnh Start/Pause/Resume/Return/Abort phải kiểm tra trạng thái hiện tại | Từ chối lệnh không hợp lệ |
 | BR-10 | Client đóng không làm dừng simulation trên server                      | Simulation vẫn chạy       |
+| BR-11 | Sạc chỉ khi UAV được hỗ trợ, đã xác minh đỗ tại trạm, AVAILABLE và không giữ Mission, Execution ACTIVE hay Incident OPEN | Từ chối sạc |
+| BR-12 | Một UAV có tối đa một phiên sạc. Khi CHARGING, khóa phân công và START. | Trả xung đột và giữ trạng thái nhất quán |
+| BR-13 | Pin sạc theo nguồn có thẩm quyền, tối đa bằng mục tiêu ≤100%. Dừng và hoàn tất có audit. | Chốt pin duy nhất trong phiên; preflight vẫn áp dụng |
+| BR-14 | Thu hồi UAV-02 mô phỏng chỉ do Admin thực hiện sau khi Mission gần nhất đã được recovery, không còn Mission giữ chỗ, Execution ACTIVE, hoặc Incident OPEN | Lưu vị trí đặt lại ở trạm và audit riêng; bảo toàn pin và checkpoint lịch sử |
+| BR-15 | UAV-01 chỉ tăng mức sạc từ ADC v2 an toàn, cùng boot, seq mới và có bằng chứng về trạm | STALE, mất broker, reboot hoặc interlock chuyển phiên INTERRUPTED; UAV ở EMERGENCY để xác minh lại |
 
 ## Việc nhóm phải tự chốt
 

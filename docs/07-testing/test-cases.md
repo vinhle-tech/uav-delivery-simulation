@@ -199,3 +199,16 @@ Các TC dưới đây được đối chiếu với code lab Ngày 4, Ngày 6 v�
 ## G. Trạng thái mặc định
 
 Mặc định mọi test là **NOT RUN**. Hãy ghi kết quả chạy thật vào `test-results.md`; khi kiểm thử phần chưa triển khai, ghi `NOT IMPLEMENTED` và lý do rõ ràng.
+
+## H. Sạc tại trạm
+
+| ID | Ca thử | Kết quả mong đợi |
+|---|---|---|
+| TC-CHG-01 | Bắt đầu ở trạm, UAV đang bay, lịch sử không về trạm, MAINTENANCE, Incident OPEN hoặc runtime chưa hỗ trợ | Chỉ UAV đủ điều kiện tạo được phiên. AVAILABLE và station_id đơn lẻ vẫn bị từ chối. |
+| TC-CHG-02 | Hai yêu cầu đồng thời, replay cùng UUID, cạnh tranh với phân công, START khi CHARGING | Chỉ một thao tác giữ chỗ thắng. Replay không thêm phiên/audit. Mission của UAV khác không đổi. |
+| TC-CHG-03 | Tăng pin theo thời gian, dừng, đạt mục tiêu và mất interlock | Pin không vượt mục tiêu/100%. Fleet và Session đồng bộ; sự kiện kết thúc chỉ ghi một lần. |
+| TC-CHG-04 | Reload và restart Backend | UI đọc lại cùng phiên; revision tăng sau restart, pin khớp công thức từ mốc ban đầu. |
+| TC-CHG-05 | Bootstrap DB mới, nâng DB cũ và kiểm tra nhất quán | Migrate chạy lại an toàn. Seed vị trí chỉ có cho DB mới; không tạo bằng chứng vị trí giả trong DB đã tồn tại. |
+| TC-CHG-06 | Admin thu hồi mô phỏng sau một Mission đã recovery; thử cùng Mission khi đang bay hoặc dùng sai role | OPERATOR nhận 403. Mission đang giữ chỗ hoặc ID sai bị chặn. Event ghi đúng phiên bản; snapshot và pin không đổi. |
+| TC-CHG-07 | ADC cùng boot, seq cũ/trùng, đạt mục tiêu, reload và restart | Chỉ ADC mới và an toàn tạo tiến độ. Web reload giữ phiên. Cùng boot sau restart tiếp tục từ checkpoint đã lưu. |
+| TC-CHG-08 | Reboot, mất telemetry, hai UAV sạc và sạc song song với UAV khác đang bay | Phiên hardware mất interlock chuyển INTERRUPTED và Drone EMERGENCY. Tốc độ software và Mission của UAV khác hoạt động độc lập. |

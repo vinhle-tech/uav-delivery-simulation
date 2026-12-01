@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import AuthGate, { AccountBar } from "./auth/AuthGate";
 import { authFetch } from "./auth/session";
+import { useAuth } from "./auth/useAuth";
 import MissionMap from "./mission/MissionMap";
 import {
   active,
@@ -18,12 +19,33 @@ import {
   type Device,
 } from "./mission/mission-client";
 import "./mission/mission.css";
+type ChargingSession = {
+  id: string;
+  initial_battery_pct: number;
+  current_battery_pct: number;
+  target_battery_pct: number;
+  estimated_seconds: number | null;
+  status: "CHARGING" | "COMPLETED" | "STOPPED" | "INTERRUPTED";
+};
+type ChargingState = {
+  can_start: boolean;
+  blocked: { message: string } | null;
+  active_session: ChargingSession | null;
+  dock_recovery_mission_id: string | null;
+  hardware_dock_initializable: boolean;
+  connection: string | null;
+  last_session: ChargingSession | null;
+  last_fault: string | null;
+};
+const chargingPath = (id: string) => "/api/drones/" + id + "/charging";
+const chargingDrones = ["uav-01", "uav-02"];
 type Fleet = {
   drones: Drone[];
   orders: Order[];
   missions: Mission[];
   executions: Execution[];
   device: Device | null;
+  charging: Record<string, { state: ChargingState | null; error: string }>;
   readAt: number;
 };
 const empty: Fleet = {
@@ -32,6 +54,7 @@ const empty: Fleet = {
   missions: [],
   executions: [],
   device: null,
+  charging: {},
   readAt: 0,
 };
 const get = <T,>(path: string) =>
@@ -52,6 +75,7 @@ export default function App() {
   );
 }
 function Dashboard() {
+  const isAdmin = useAuth().session?.user.role === "ADMIN";
   const [fleet, setFleet] = useState<Fleet>(empty),
     [selected, setSelected] = useState("uav-01"),
     [orderId, setOrderId] = useState(""),
@@ -72,11 +96,15 @@ function Dashboard() {
     async function poll() {
       const gen = generation.current;
       try {
-        const [drones, orders, missions, device] = await Promise.all([
+        const [drones, orders, missions, device, charging] = await Promise.all([
           get<Drone[]>("/api/drones"),
           get<Order[]>("/api/orders"),
           get<Mission[]>("/api/missions"),
           get<Device>("/api/devices/uav-01").catch(() => null),
+          Promise.all(chargingDrones.map(async (id) => [id, await get<ChargingState>(chargingPath(id)).then(
+            (state) => ({ state, error: "" }),
+            (e: unknown) => ({ state: null, error: describe(e) }),
+          )] as const)),
         ]);
         const ids = ["uav-01", "uav-02"]
           .map((id) => chooseMission(missions, id))
@@ -94,6 +122,7 @@ function Dashboard() {
             orders,
             missions,
             device,
+            charging: Object.fromEntries(charging),
             executions,
             readAt: Date.now(),
           });
@@ -123,7 +152,10 @@ function Dashboard() {
   const effectiveOrder = pending.some((o) => o.id === orderId)
     ? orderId
     : (pending[0]?.id ?? "");
-  const enabled = commands(execution, device);
+  const charging = fleet.charging[selected]?.state;
+  const chargeSession = charging?.active_session;
+  const recoveryMission = charging?.dock_recovery_mission_id;
+  const enabled = drone?.status === "CHARGING" || chargeSession ? [] : commands(execution, device);
   const locked = busy || !fresh;
   async function action(fn: () => Promise<void>) {
     if (inAction.current || !fresh) return;
@@ -172,6 +204,34 @@ function Dashboard() {
       if (alive.current) setNotice("Đã tạo Mission " + m.id);
     });
   }
+  function startCharging() {
+    const sessionId = crypto.randomUUID();
+    void action(async () => {
+      await post(chargingPath(selected) + "/sessions", { sessionId });
+      if (alive.current) setNotice("Đã bắt đầu sạc " + selected.toUpperCase() + ".");
+    });
+  }
+  function recoverDock(missionId: string) {
+    if (!window.confirm("Thu hồi " + selected.toUpperCase() + " mô phỏng về trạm sau Mission " + missionId + "?")) return;
+    void action(async () => {
+      await post(chargingPath(selected) + "/dock-recovery", { missionId, confirmSimulationRecovery: true });
+      if (alive.current) setNotice("Đã ghi nhận " + selected.toUpperCase() + " được thu hồi về trạm.");
+    });
+  }
+  function confirmHardwarePad() {
+    if (!window.confirm("Xác nhận UAV-01 mô phỏng đang ở bãi trạm khởi tạo?")) return;
+    void action(async () => {
+      await post(chargingPath(selected) + "/dock-initialization", { confirmInitialSimPad: true });
+      if (alive.current) setNotice("Đã xác nhận bãi trạm khởi tạo của UAV-01.");
+    });
+  }
+  function stopCharging(session: ChargingSession) {
+    void action(async () => {
+      const result = await post<ChargingSession>(chargingPath(selected) + "/sessions/" + session.id + "/stop", {});
+      if (alive.current) setNotice(result.status === "COMPLETED" ? "Phiên sạc đã đạt mục tiêu." :
+        result.status === "INTERRUPTED" ? "Phiên sạc đã gián đoạn do điều kiện an toàn." : "Đã dừng sạc.");
+    });
+  }
   function send(command: Command, success?: boolean) {
     if (
       !execution ||
@@ -202,6 +262,7 @@ function Dashboard() {
     !!drone &&
     ["uav-01", "uav-02"].includes(selected) &&
     drone.status === "AVAILABLE" &&
+    !chargeSession &&
     !(mission && active(mission)) &&
     !!effectiveOrder &&
     (selected !== "uav-01" || readyDevice(device));
@@ -242,6 +303,30 @@ function Dashboard() {
               );
             })}
           </div>
+          <section className="charging-panel" aria-label="Sạc tại trạm">
+            <div className="section-title">SẠC TẠI TRẠM</div>
+            {selected === "uav-01" && <p className="muted">ESP32 · {charging?.connection ?? "OFFLINE"} · Pin từ ADC</p>}
+            {!chargingDrones.includes(selected) ? (
+              <p className="muted">UAV này chưa hỗ trợ sạc tại trạm.</p>
+            ) : chargeSession ? (
+              <>
+                <p>CHARGING · {chargeSession.current_battery_pct}% / {chargeSession.target_battery_pct}%</p>
+                <progress aria-label="Tiến độ sạc" max={chargeSession.target_battery_pct - chargeSession.initial_battery_pct}
+                  value={chargeSession.current_battery_pct - chargeSession.initial_battery_pct} />
+                {chargeSession.estimated_seconds !== null && <p className="muted">Còn khoảng {chargeSession.estimated_seconds} giây</p>}
+                {selected === "uav-01" && <p className="muted">Tăng dần biến trở pin trong mô phỏng. Backend chỉ ghi nhận mẫu ESP32 mới.</p>}
+                <button disabled={locked} onClick={() => stopCharging(chargeSession)}>Dừng sạc</button>
+              </>
+            ) : (
+              <>
+                <button disabled={locked || !charging?.can_start} onClick={startCharging}>Sạc pin</button>
+                <p className="muted">{fleet.charging[selected]?.error || charging?.blocked?.message || (charging?.can_start ? "Mục tiêu 100%" : "Đang kiểm tra điều kiện sạc…")}</p>
+                {charging?.last_session?.status === "INTERRUPTED" && <p className="muted" role="status">Phiên sạc gián đoạn · {charging.last_fault ?? "SAFETY_INTERLOCK"}</p>}
+                {isAdmin && recoveryMission && <button disabled={locked} onClick={() => recoverDock(recoveryMission)}>Thu hồi mô phỏng về trạm</button>}
+                {isAdmin && charging?.hardware_dock_initializable && <button disabled={locked} onClick={confirmHardwarePad}>Xác nhận bãi trạm khởi tạo</button>}
+              </>
+            )}
+          </section>
           <div className="section-title">1 · TẠO ORDER</div>
           <form onSubmit={create}>
             <label>
@@ -309,7 +394,7 @@ function Dashboard() {
               </button>
             ))}
             <button
-              disabled={locked || !canConfirmSuccess(execution, device)}
+              disabled={locked || !enabled.includes("CONFIRM_HANDOVER") || !canConfirmSuccess(execution, device)}
               onClick={() => send("CONFIRM_HANDOVER", true)}
             >
               Đã bàn giao
