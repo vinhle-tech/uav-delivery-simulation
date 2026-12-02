@@ -1,1 +1,16 @@
 .mission-side form,.mission-side label{display:grid;gap:7px;font-size:12px;color:#b8c9dd}.mission-side form{gap:10px}.mission-side select,.mission-side input{width:100%;min-width:0;background:#101c2c;color:#eef5ff;border:1px solid #42546b;border-radius:7px;padding:9px;font:inherit}.mission-side button:not(.drone-card){padding:9px 10px;border-radius:7px;border:1px solid #39546e;background:#1b3c55;color:#e8f5ff;font-size:12px}.mission-side button:disabled{opacity:.4;cursor:not-allowed}.mission-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:10px 0}.mission-id{overflow-wrap:anywhere;font-size:12px;color:#99f6e4}.mission-notice{padding:12px 20px;color:#c4e4f5;font-size:13px;overflow-wrap:anywhere}.telemetry .metric b{overflow-wrap:anywhere;min-width:0}.mission-side .muted{margin-top:10px}.mission-side .drone-top span{font-size:10px}.mission-side .drone-list{grid-template-columns:1fr}.mission-side label+button{margin-top:8px;width:100%}
+.mobile-nav{display:none}
+
+@media (max-width:730px), (max-width:950px) and (pointer:coarse){
+  .mission-shell{display:block;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+  .mobile-nav{display:flex;padding:8px 12px;background:#101b2c;border-bottom:1px solid #24344c}
+  .mobile-nav button{min-height:44px;padding:8px 16px;color:#eef5ff;background:#1b3c55;border:1px solid #42637d;border-radius:7px}
+  .mission-shell>.side{display:none;width:100%;border-right:0}
+  .mission-shell>.side.mobile-open{display:flex}
+  .mission-shell .mission-side{padding:12px 16px}
+  .mission-shell .mission-side button,.mission-shell .mission-side input,.mission-shell .mission-side select{min-height:44px}
+  .mission-shell .mission-side input,.mission-shell .mission-side select{font-size:16px}
+  .mission-shell .map-layout{grid-template-columns:minmax(0,1fr);padding:8px}
+  .mission-shell .map-card{min-height:clamp(230px,58dvh,480px)}
+  .mission-shell .topbar{height:auto;min-height:61px;flex-wrap:wrap;gap:7px;padding:10px 12px}
+}

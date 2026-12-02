@@ -56,3 +56,7 @@ Hybrid Simulation dùng một ESP32 Wokwi cho UAV-01 và một scheduler Softwar
 ## 7. Windows Desktop
 
 Electron dùng chung giao diện React và kết nối tới Backend Phase 3 đang chạy. Sau khi khởi động Backend, chạy `npm.cmd --prefix apps/desktop run dev` để phát triển hoặc `npm.cmd --prefix apps/desktop run package:win` để tạo bản Windows x64. [Hướng dẫn cài đặt, cấu hình và kiểm thử Desktop](docs/02-architecture/windows-desktop.md).
+
+## 8. Android Mobile
+
+Capacitor dùng chung React Client với Web và Desktop. APK debug đã build và chạy trên Xiaomi Android 14 qua ADB reverse. Trên database cô lập, hai UAV Software Runtime đã giao hàng và quay về, với một xác nhận cho mỗi Mission. Chạy `npm.cmd --prefix apps/mobile run apk:debug` để tạo APK khi có Android SDK Platform 37. [Hướng dẫn Android, Backend URL, ADB và kết quả kiểm thử](docs/02-architecture/android-mobile.md).

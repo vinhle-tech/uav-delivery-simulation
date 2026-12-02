@@ -1,4 +1,4 @@
-const origins=new Set(['http://localhost:5173','http://127.0.0.1:5173','uav-desktop://app']);
+const origins=new Set(['http://localhost:5173','http://127.0.0.1:5173','uav-desktop://app','https://uav-mobile.localhost']);
 class HttpError extends Error {constructor(status,code,message){super(message);this.status=status;this.code=code;}}
 const reject=(status,code,message)=>{throw new HttpError(status,code,message);};
 const fail=(res,status,code,message)=>res.status(status).json({error:{code,message}});

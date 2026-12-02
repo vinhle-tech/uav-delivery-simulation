@@ -6,7 +6,9 @@ declare global {
     uavDesktop?: Readonly<{ backendOrigin: string }>;
   }
 }
-export const BASE=(typeof window==='undefined' ? undefined : window.uavDesktop?.backendOrigin) ?? 'http://127.0.0.1:3000';
+declare const __UAV_MOBILE_BACKEND__: string | undefined;
+const mobileBackend = typeof __UAV_MOBILE_BACKEND__ === 'undefined' ? undefined : __UAV_MOBILE_BACKEND__;
+export const BASE=mobileBackend ?? (typeof window==='undefined' ? undefined : window.uavDesktop?.backendOrigin) ?? 'http://127.0.0.1:3000';
 export function errorMessage(body:unknown):string {
   if(body && typeof body==='object' && 'error' in body){
     const e=body.error;

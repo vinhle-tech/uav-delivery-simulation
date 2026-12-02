@@ -46,6 +46,16 @@
 
 Biên bản chi tiết có Mission ID, phạm vi database, hồi quy, thời lượng và giới hạn Wokwi. [Biên bản Hybrid và số liệu TELEMETRY_STALE](../03-simulation/hybrid-uav03-plan.md#điều-tra-telemetry_stale-ngày-2026-12-02).
 
+### Android Mobile ngày 2026-12-02
+
+| Môi trường | Kết quả thực tế |
+|---|---|
+| Chromium viewport | PASS ở 390×844 và 844×390. Đây là kiểm tra responsive trên máy tính. |
+| APK debug build | PASS. Capacitor 9.0.0 và Gradle 9.8.2 tạo APK Windows bằng Android SDK 37.0, có React/Cesium, minSdk 26 và targetSdk 37. |
+| Xiaomi 22127RK46C, Android 14 | PASS cho đăng nhập, Fleet, REST/Socket.IO, WebGL2, sạc, lifecycle, reconnect, hai lượt giao hàng và RETURN_HOME riêng. Portrait, landscape, Back hệ thống và IME đạt. Người dùng xác nhận trực tiếp nhìn thấy bản đồ, kéo và thu phóng được trên điện thoại. |
+
+Các phép thử Android dùng lại database Mobile cô lập và giữ MQTT tắt. [Biên bản Android và số đo](../02-architecture/android-mobile.md#điện-thoại-android-thật-ngày-2026-12-02).
+
 ## 3. Ví dụ cách ghi (đừng đánh PASS theo ví dụ)
 
 | TC ID     | Expected                 | Actual (người kiểm thử tự điền)    | Status |

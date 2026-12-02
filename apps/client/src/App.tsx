@@ -78,6 +78,8 @@ export default function App() {
 }
 function Dashboard() {
   const isAdmin = useAuth().session?.user.role === "ADMIN";
+  const [menuOpen, setMenuOpen] = useState(() => history.state?.uavMenu === true);
+  const [foreground, setForeground] = useState(() => !document.hidden);
   const [fleet, setFleet] = useState<Fleet>(empty),
     [selected, setSelected] = useState("uav-01"),
     [orderId, setOrderId] = useState(""),
@@ -93,6 +95,29 @@ function Dashboard() {
     generation = useRef(0);
   useEffect(() => {
     alive.current = true;
+    let nativeActive = true;
+    const syncVisibility = () => setForeground(nativeActive && !document.hidden);
+    const syncNative = (event: Event) => {
+      nativeActive = (event as CustomEvent<boolean>).detail === true;
+      syncVisibility();
+    };
+    const syncMenu = () => setMenuOpen(history.state?.uavMenu === true);
+    document.addEventListener("visibilitychange", syncVisibility);
+    window.addEventListener("uav:app-active", syncNative);
+    window.addEventListener("popstate", syncMenu);
+    return () => {
+      alive.current = false;
+      document.removeEventListener("visibilitychange", syncVisibility);
+      window.removeEventListener("uav:app-active", syncNative);
+      window.removeEventListener("popstate", syncMenu);
+    };
+  }, []);
+  useEffect(() => {
+    if (!foreground) {
+      setFleet(f => ({ ...f, readAt: 0 }));
+      setSocketUp(false);
+      return;
+    }
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const requests = new AbortController();
@@ -168,7 +193,6 @@ function Dashboard() {
     void poll();
     return () => {
       cancelled = true;
-      alive.current = false;
       requests.abort();
       clearTimeout(timer);
       clearInterval(clockTimer);
@@ -176,13 +200,13 @@ function Dashboard() {
       socket.removeAllListeners();
       socket.disconnect();
     };
-  }, []);
+  }, [foreground]);
   const drone = fleet.drones.find((d) => d.id === selected),
     mission = chooseMission(fleet.missions, selected),
     execution = fleet.executions.find((e) => e.mission_id === mission?.id),
     device = fleet.device,
     snapshot = execution?.snapshot;
-  const fresh = !!fleet.readAt && clock - fleet.readAt < 5000 && !pollError;
+  const fresh = foreground && !!fleet.readAt && clock - fleet.readAt < 5000 && !pollError;
   const pending = fleet.orders.filter((o) => o.status === "PENDING");
   const effectiveOrder = pending.some((o) => o.id === orderId)
     ? orderId
@@ -304,9 +328,22 @@ function Dashboard() {
     !(mission && active(mission)) &&
     !!effectiveOrder &&
     (!selectedHardware || readyDevice(device));
+  function toggleMenu() {
+    if (menuOpen) {
+      history.back();
+    } else {
+      history.pushState({ ...history.state, uavMenu: true }, "");
+      setMenuOpen(true);
+    }
+  }
   return (
-    <div className="shell">
-      <aside className="side">
+    <div className="shell mission-shell">
+      <div className="mobile-nav">
+        <button type="button" aria-controls="mission-sidebar" aria-expanded={menuOpen} onClick={toggleMenu}>
+          {menuOpen ? "Đóng điều phối" : "Mở điều phối"}
+        </button>
+      </div>
+      <aside id="mission-sidebar" className={"side" + (menuOpen ? " mobile-open" : "")}>
         <div className="brand">
           <div className="brandmark">✈</div>
           <div>

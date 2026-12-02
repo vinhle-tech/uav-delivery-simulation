@@ -7,10 +7,10 @@ import { fileURLToPath, URL } from 'node:url';
 const coreRoot = fileURLToPath(new URL('../../packages/simulation-core', import.meta.url));
 
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), cesium({ rebuildCesium: mode === 'desktop' })],
+  plugins: [react(), cesium({ rebuildCesium: mode === 'desktop' || mode === 'mobile' })],
   resolve: {
     alias: [
-      ...(mode === 'desktop' ? [{ find: /^cesium$/, replacement: '@cesium/engine' }] : []),
+      ...(mode === 'desktop' || mode === 'mobile' ? [{ find: /^cesium$/, replacement: '@cesium/engine' }] : []),
       { find: '@uav/simulation-core', replacement: fileURLToPath(new URL('../../packages/simulation-core/src/index.ts', import.meta.url)) },
     ],
   },
