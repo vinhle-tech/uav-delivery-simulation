@@ -46,10 +46,10 @@ async function start(){
  });
  attachUnifiedRoutes(app,runtime);
  attachChargingRoutes(app,charging);
- require('./routes/business.routes')(app,realtime);
+ require('./routes/business.routes')(app,realtime,runtime);
  runtime.start();
  chargingScheduler?.start();
- console.log(`[MISSION RUNTIME] UAV-01/02 READY | recovered=${recovered} | MQTT=${config.mqttEnabled?'enabled':'disabled'}`);
+ console.log(`[MISSION RUNTIME] hybrid READY | recovered=${recovered} | MQTT=${config.mqttEnabled?'enabled':'disabled'}`);
  app.use((req,res)=>fail(res,404,'NOT_FOUND','Endpoint không tồn tại'));
  app.use(errorHandler);
  console.log(`[PHASE3 SERVER] http://127.0.0.1:${config.port} | DB=${config.database} | MQTT=${config.mqttEnabled?'ENABLED':'DISABLED'}`);

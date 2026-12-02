@@ -5,11 +5,11 @@ function routes(runtime){const rows=[];const app={get:(p,f)=>rows.push(['GET',p,
 function res(){return {statusCode:200,status(n){this.statusCode=n;return this;},json(o){this.body=o;return this;}};}
 test('legacy flight and cargo paths fail closed',()=>{const r=routes({});let a=res();r('POST','/api/missions/:id/:action')({},a);assert.equal(a.statusCode,409);a=res();r('USE','/api/devices')({},a);assert.equal(a.statusCode,409);});
 test('authenticated actor is sourced from req.auth',async()=>{let args;const r=routes({command:async(...x)=>{args=x;return {ok:true};}});const a=res();await r('POST','/api/missions/:id/execution/commands')({params:{id:'m'},body:{actorUserId:'fake'},auth:{user:{id:'real'}},is:()=>true},a,e=>{throw e;});assert.equal(args[2],'real');assert.equal(a.statusCode,200);});
-test('assignment gate rejects UAV-03 with or without hardware enabled',()=>{
+test('runtime gate supports both software UAVs independently of MQTT and rejects unknown UAVs',()=>{
  for(const hardware of [undefined,{}]){
   const runtime=createUnifiedRuntime({hardware});
   const assign=routes(runtime)('POST','/api/missions');
-  for(const [id,allowed] of [['uav-01',Boolean(hardware)],['uav-02',true],['uav-03',false]]){
+  for(const [id,allowed] of [['uav-01',Boolean(hardware)],['uav-02',true],['uav-03',true],['uav-04',false]]){
    const response=res();
    let reachedBusinessRoute=false;
    assign({body:{droneId:id}},response,()=>{reachedBusinessRoute=true;});

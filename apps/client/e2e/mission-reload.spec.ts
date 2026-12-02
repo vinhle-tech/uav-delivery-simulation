@@ -25,6 +25,7 @@ async function login(page: Page, credentials: { email: string; password: string 
 
 for (const { droneId, fixtureId } of [
   { droneId: 'uav-02', fixtureId: process.env.UAV_E2E_SOFTWARE_MISSION_ID },
+  { droneId: 'uav-03', fixtureId: process.env.UAV_E2E_SOFTWARE_MISSION_03_ID },
   { droneId: 'uav-01', fixtureId: process.env.UAV_E2E_HARDWARE_MISSION_ID },
 ]) {
   test(`reload restores the active ${droneId} test mission`, async ({ page }) => {
@@ -34,7 +35,9 @@ for (const { droneId, fixtureId } of [
     const credentials = { email, password };
     const health = await fetch(`${backend}/health`);
     expect(health.ok).toBe(true);
-    expect((await health.json()).databaseName).toBe('uav_delivery_phase3_test');
+    const isolated = process.env.STATION_CHARGING_TEST_DATABASE;
+    const expectedDb = /^uav_delivery_charging_isolated_[a-z0-9_]+$/.test(isolated || '') ? isolated : 'uav_delivery_phase3_test';
+    expect((await health.json()).databaseName).toBe(expectedDb);
     const loginResponse = await fetch(`${backend}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

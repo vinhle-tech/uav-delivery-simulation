@@ -10,6 +10,12 @@ function attachChargingRoutes(app, service) {
     await fn(req, res);
   });
   app.get(root, route(async (req, res) => res.json(await service.status(req.params.droneId))));
+  app.post(root + "/commission", route(async (req, res) => {
+    if (req.auth.user.role !== "ADMIN") reject(403, "FORBIDDEN", "Cần quyền ADMIN để kích hoạt UAV.");
+    if (!req.is("application/json")) reject(415, "JSON_REQUIRED", "Cần application/json.");
+    const result = await service.commissionSoftware(req.params.droneId, req.body, req.auth.user.id);
+    res.status(result.replayed ? 200 : 201).json(result);
+  }));
   app.post(root + "/dock-initialization", route(async (req, res) => {
     if (req.auth.user.role !== "ADMIN") reject(403, "FORBIDDEN", "Cần quyền ADMIN để xác nhận bãi trạm.");
     if (!req.is("application/json")) reject(415, "JSON_REQUIRED", "Cần application/json.");

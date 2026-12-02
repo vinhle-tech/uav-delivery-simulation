@@ -16,6 +16,7 @@
 ### MVP
 
 - Một trạm; ba UAV ảo; nhiều đơn; nhiều điểm nhận.
+- Hybrid Simulation dùng UAV-01 với một ESP32 Wokwi, UAV-02 và UAV-03 với Software Runtime dùng chung scheduler. Mỗi Mission có engine, telemetry mô phỏng và vòng đời độc lập. UAV-03 yêu cầu commissioning có audit trước khi phân công.
 - Hệ thống một nhóm nhân viên vận hành, tài khoản chung trên 3 nền tảng.
 - Backend có thẩm quyền duy nhất về trạng thái; mô phỏng tiếp tục khi đóng ứng dụng.
 

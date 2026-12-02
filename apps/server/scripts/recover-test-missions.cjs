@@ -1,6 +1,7 @@
 "use strict";
 
 const { pool, assertTestDb } = require("../src/db");
+const { runtimeKind } = require("../src/simulation/runtime-fleet");
 
 const unfinished = ["READY", "IN_PROGRESS", "PAUSED", "RETURNING", "INTERRUPTED"];
 const allowedOrders = ["ASSIGNED", "IN_DELIVERY", "DELIVERY_FAILED", "DELIVERED"];
@@ -14,7 +15,7 @@ async function inspect(db, id, apply) {
       JOIN orders o ON o.id=m.order_id JOIN drones d ON d.id=m.drone_id
       WHERE m.id=$1 ${apply ? "FOR UPDATE OF m, e, o, d" : ""}`, [id],
   );
-  if (!row || !["uav-01", "uav-02"].includes(row.drone_id) ||
+  if (!row || !runtimeKind(row.drone_id) ||
       row.mission !== "INTERRUPTED" || row.execution !== "INTERRUPTED" ||
       row.drone !== "EMERGENCY" || row.finished_at || !row.fault_code ||
       !allowedOrders.includes(row.order_status)) {

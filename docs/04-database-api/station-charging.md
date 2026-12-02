@@ -4,7 +4,7 @@ Station Charging **PASS** trên `uav_delivery_phase3_test` ngày 2026-12-01. Cá
 
 ## Phạm vi và bằng chứng UAV ở trạm
 
-Backend và PostgreSQL là nguồn pin Software Runtime của UAV-02. Telemetry ADC v2 là nguồn pin khi sạc UAV-01. Trạm phải tồn tại, UAV phải AVAILABLE, pin dưới mục tiêu, không giữ Mission ở READY/IN_PROGRESS/PAUSED/RETURNING/INTERRUPTED, không có Execution ACTIVE và không có Incident OPEN. UAV-03 chưa hỗ trợ Runtime.
+Backend và PostgreSQL là nguồn pin Software Runtime của UAV-02 và UAV-03. Telemetry ADC v2 là nguồn pin khi sạc UAV-01. Trạm phải tồn tại, UAV phải AVAILABLE, pin dưới mục tiêu, không giữ Mission ở READY/IN_PROGRESS/PAUSED/RETURNING/INTERRUPTED, không có Execution ACTIVE và không có Incident OPEN. UAV-03 cần commissioning ADMIN trước khi dùng trên Phase 3. [Phương án kích hoạt UAV-03](../03-simulation/hybrid-uav03-plan.md)
 
 Có hai bằng chứng vị trí hợp lệ. Khi database demo được khởi tạo mới, seed ghi `SOFTWARE_DOCK_INITIALIZED` cho UAV-02 được đặt ở bãi trạm, và bằng chứng chỉ dùng khi chưa có Mission đã khởi chạy hoặc Execution. Sau đó, hệ thống dùng Mission di chuyển gần nhất. Mission, Execution và snapshot đều phải COMPLETED, đúng UAV/Mission, tốc độ bằng 0, cùng trạm, tọa độ snapshot khớp home đã lưu và tọa độ ngang home khớp trạm hiện tại. Độ cao snapshot phải khớp độ cao home của Simulation Core. Nếu lịch sử mới nhất thiếu bằng chứng, Backend trả `DOCK_NOT_VERIFIED` dù Fleet báo AVAILABLE.
 
@@ -39,6 +39,7 @@ Tất cả route dùng xác thực và phân quyền ADMIN/OPERATOR của Phase 
 | GET tiền tố | Pin/trạng thái Fleet, `can_start`, lý do `blocked`, `active_session`. Trạng thái đủ điều kiện xét mục tiêu mặc định 100%. |
 | POST `/dock-recovery` | ADMIN. JSON `{ "missionId": "<ID>", "confirmSimulationRecovery": true }`. Ghi vị trí đặt lại sau thu hồi mô phỏng. UAV-01 cần thêm interlock ESP32. |
 | POST `/dock-initialization` | ADMIN, chỉ UAV-01 chưa từng bay. JSON `{ "confirmInitialSimPad": true }`. Ghi xác nhận quan sát bãi trạm khởi tạo, gắn với boot ESP32. |
+| POST `/commission` | ADMIN, cho UAV-03 MAINTENANCE chưa có Mission. JSON `{ "stationId": "station-01", "confirmSimulatedPlacement": true }`. Xác nhận đặt tại trạm và chuyển AVAILABLE trong cùng transaction với audit. |
 | POST `/sessions` | JSON `{ "sessionId": "<UUID>", "targetBatteryPct": 80 }`. Mục tiêu tùy chọn, mặc định 100%. HTTP 201 khi tạo, 200 khi replay. |
 | GET `/sessions/:sessionId` | Thông tin phiên và `estimated_seconds` nếu còn CHARGING. |
 | POST `/sessions/:sessionId/stop` | Chốt pin đến thời điểm dừng, hoặc trả trạng thái đã kết thúc. |

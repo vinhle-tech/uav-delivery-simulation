@@ -35,6 +35,17 @@
 
 **Gợi ý:** với script báo kết quả có nhiều test nhỏ, ghi nhóm hoặc từng TC theo độ chi tiết yêu cầu của giảng viên.
 
+### Hybrid Simulation ngày 2026-12-02
+
+| Ca thử | Kết quả | Bằng chứng |
+|---|---|---|
+| TC-HYB-03, ba UAV giao hàng cùng lượt | PASS trên DB cô lập | Ba Mission COMPLETED, ba Order DELIVERED, mỗi Order một xác nhận. Ba UAV đã về trạm và hardware owner được giải phóng. |
+| TC-HYB-05, telemetry khi PWM hoạt động | PASS trên DB cô lập | 55 mẫu cùng boot; khoảng nhận liên tiếp khi PWM bật 1.178–3.191 ms, dưới ngưỡng 8.000 ms trong lượt đo. |
+| TC-HYB-06, pin thấp sau lượt giao | PASS trên DB cô lập | ADC 24%, SAFE_STOP, bốn PWM bằng 0, Execution INTERRUPTED với BATTERY_LOW. |
+| Commissioning UAV-03 trên Phase 3 và xác minh sau ghi | PASS | API ADMIN ghi audit #291, replay không ghi trùng. UAV-03 AVAILABLE tại station-01, pin 85%. Fleet, Web, sạc và preflight đạt. Kiểm tra nhất quán chỉ còn ngoại lệ Order legacy đã duyệt. |
+
+Biên bản chi tiết có Mission ID, phạm vi database, hồi quy, thời lượng và giới hạn Wokwi. [Biên bản Hybrid và số liệu TELEMETRY_STALE](../03-simulation/hybrid-uav03-plan.md#điều-tra-telemetry_stale-ngày-2026-12-02).
+
 ## 3. Ví dụ cách ghi (đừng đánh PASS theo ví dụ)
 
 | TC ID     | Expected                 | Actual (người kiểm thử tự điền)    | Status |

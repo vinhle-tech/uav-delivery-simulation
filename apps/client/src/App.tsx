@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import AuthGate, { AccountBar } from "./auth/AuthGate";
 import { authFetch } from "./auth/session";
 import { useAuth } from "./auth/useAuth";
@@ -17,6 +17,7 @@ import {
   type Mission,
   type Execution,
   type Device,
+  type Incident,
 } from "./mission/mission-client";
 import "./mission/mission.css";
 type ChargingSession = {
@@ -33,17 +34,18 @@ type ChargingState = {
   active_session: ChargingSession | null;
   dock_recovery_mission_id: string | null;
   hardware_dock_initializable: boolean;
+  dock_verified: boolean;
   connection: string | null;
   last_session: ChargingSession | null;
   last_fault: string | null;
 };
 const chargingPath = (id: string) => "/api/drones/" + id + "/charging";
-const chargingDrones = ["uav-01", "uav-02"];
 type Fleet = {
   drones: Drone[];
   orders: Order[];
   missions: Mission[];
   executions: Execution[];
+  incidents: Incident[];
   device: Device | null;
   charging: Record<string, { state: ChargingState | null; error: string }>;
   readAt: number;
@@ -53,6 +55,7 @@ const empty: Fleet = {
   orders: [],
   missions: [],
   executions: [],
+  incidents: [],
   device: null,
   charging: {},
   readAt: 0,
@@ -96,31 +99,32 @@ function Dashboard() {
     async function poll() {
       const gen = generation.current;
       try {
-        const [drones, orders, missions, device, charging] = await Promise.all([
+        const [drones, orders, missions, incidents] = await Promise.all([
           get<Drone[]>("/api/drones"),
           get<Order[]>("/api/orders"),
           get<Mission[]>("/api/missions"),
-          get<Device>("/api/devices/uav-01").catch(() => null),
-          Promise.all(chargingDrones.map(async (id) => [id, await get<ChargingState>(chargingPath(id)).then(
+          get<Incident[]>("/api/incidents"),
+        ]);
+        const ids = drones
+          .filter(d => d.runtime_kind)
+          .map(d => chooseMission(missions, d.id))
+          .filter((m): m is Mission => !!m);
+        const [charging, executions, device] = await Promise.all([
+          Promise.all(drones.filter(d => d.runtime_enabled).map(async ({id}) => [id, await get<ChargingState>(chargingPath(id)).then(
             (state) => ({ state, error: "" }),
             (e: unknown) => ({ state: null, error: describe(e) }),
           )] as const)),
+          Promise.all(ids.map(m => get<Execution>("/api/missions/" + encodeURIComponent(m.id) + "/execution"))),
+          drones.some(d => d.runtime_kind === "HARDWARE" && d.runtime_enabled)
+            ? get<Device>("/api/devices/uav-01").catch(() => null)
+            : Promise.resolve(null),
         ]);
-        const ids = ["uav-01", "uav-02"]
-          .map((id) => chooseMission(missions, id))
-          .filter((m): m is Mission => !!m);
-        const executions = await Promise.all(
-          ids.map((m) =>
-            get<Execution>(
-              "/api/missions/" + encodeURIComponent(m.id) + "/execution",
-            ),
-          ),
-        );
         if (!cancelled && gen === generation.current) {
           setFleet({
             drones,
             orders,
             missions,
+            incidents,
             device,
             charging: Object.fromEntries(charging),
             executions,
@@ -153,9 +157,12 @@ function Dashboard() {
     ? orderId
     : (pending[0]?.id ?? "");
   const charging = fleet.charging[selected]?.state;
+  const dockedIds = useMemo(() => fleet.drones.filter(d => fleet.charging[d.id]?.state?.dock_verified).map(d => d.id), [fleet.drones, fleet.charging]);
+  const runtime = drone?.runtime_enabled ? drone.runtime_kind : null;
+  const selectedHardware = drone?.runtime_kind === "HARDWARE";
   const chargeSession = charging?.active_session;
   const recoveryMission = charging?.dock_recovery_mission_id;
-  const enabled = drone?.status === "CHARGING" || chargeSession ? [] : commands(execution, device);
+  const enabled = drone?.status === "CHARGING" || chargeSession ? [] : commands(execution, device, runtime);
   const locked = busy || !fresh;
   async function action(fn: () => Promise<void>) {
     if (inAction.current || !fresh) return;
@@ -236,7 +243,7 @@ function Dashboard() {
     if (
       !execution ||
       !enabled.includes(command) ||
-      (success === true && !canConfirmSuccess(execution, device))
+      (success === true && !canConfirmSuccess(execution, device, runtime))
     )
       return;
     const id = execution.mission_id,
@@ -260,12 +267,12 @@ function Dashboard() {
   }
   const canAssign =
     !!drone &&
-    ["uav-01", "uav-02"].includes(selected) &&
+    !!runtime &&
     drone.status === "AVAILABLE" &&
     !chargeSession &&
     !(mission && active(mission)) &&
     !!effectiveOrder &&
-    (selected !== "uav-01" || readyDevice(device));
+    (!selectedHardware || readyDevice(device));
   return (
     <div className="shell">
       <aside className="side">
@@ -282,8 +289,8 @@ function Dashboard() {
           <p className="muted">PostgreSQL · Server Core · Mô phỏng</p>
           <div className="section-title">ĐỘI UAV</div>
           <div className="drone-list">
-            {["uav-01", "uav-02", "uav-03"].map((id) => {
-              const d = fleet.drones.find((x) => x.id === id);
+            {fleet.drones.map((d) => {
+              const id = d.id;
               return (
                 <button
                   key={id}
@@ -293,11 +300,11 @@ function Dashboard() {
                   <div className="drone-top">
                     <b>{id.toUpperCase()}</b>
                     <span>
-                      {id === "uav-03" ? "Chưa hỗ trợ" : (d?.status ?? "—")}
+                      {d.status}
                     </span>
                   </div>
                   <div className="drone-foot">
-                    Pin DB: {d?.battery_pct ?? "—"}%
+                    {d.runtime_kind === "HARDWARE" ? "Hardware Runtime" : d.runtime_kind === "SOFTWARE" ? "Software Runtime" : "Chưa hỗ trợ"} · Pin DB: {d.battery_pct}%
                   </div>
                 </button>
               );
@@ -305,16 +312,16 @@ function Dashboard() {
           </div>
           <section className="charging-panel" aria-label="Sạc tại trạm">
             <div className="section-title">SẠC TẠI TRẠM</div>
-            {selected === "uav-01" && <p className="muted">ESP32 · {charging?.connection ?? "OFFLINE"} · Pin từ ADC</p>}
-            {!chargingDrones.includes(selected) ? (
-              <p className="muted">UAV này chưa hỗ trợ sạc tại trạm.</p>
+            {selectedHardware && <p className="muted">ESP32 · {charging?.connection ?? "OFFLINE"} · Pin từ ADC</p>}
+            {!runtime ? (
+              <p className="muted">{drone?.runtime_kind === "SOFTWARE" ? "Chờ kích hoạt UAV tại trạm." : "Runtime chưa sẵn sàng để sạc."}</p>
             ) : chargeSession ? (
               <>
                 <p>CHARGING · {chargeSession.current_battery_pct}% / {chargeSession.target_battery_pct}%</p>
                 <progress aria-label="Tiến độ sạc" max={chargeSession.target_battery_pct - chargeSession.initial_battery_pct}
                   value={chargeSession.current_battery_pct - chargeSession.initial_battery_pct} />
                 {chargeSession.estimated_seconds !== null && <p className="muted">Còn khoảng {chargeSession.estimated_seconds} giây</p>}
-                {selected === "uav-01" && <p className="muted">Tăng dần biến trở pin trong mô phỏng. Backend chỉ ghi nhận mẫu ESP32 mới.</p>}
+                {selectedHardware && <p className="muted">Tăng dần biến trở pin trong mô phỏng. Backend chỉ ghi nhận mẫu ESP32 mới.</p>}
                 <button disabled={locked} onClick={() => stopCharging(chargeSession)}>Dừng sạc</button>
               </>
             ) : (
@@ -394,7 +401,7 @@ function Dashboard() {
               </button>
             ))}
             <button
-              disabled={locked || !enabled.includes("CONFIRM_HANDOVER") || !canConfirmSuccess(execution, device)}
+              disabled={locked || !enabled.includes("CONFIRM_HANDOVER") || !canConfirmSuccess(execution, device, runtime)}
               onClick={() => send("CONFIRM_HANDOVER", true)}
             >
               Đã bàn giao
@@ -415,7 +422,7 @@ function Dashboard() {
         <header className="topbar">
           <div>
             <strong>Giám sát Mission · CesiumJS</strong>
-            <span>Hai UAV chạy trên Backend, tốc độ do Scheduler quản lý</span>
+            <span>Hybrid Simulation · Vị trí và lệnh đồng bộ qua Backend</span>
           </div>
           <span className={"app-indicator " + (fresh ? "ready" : "error")}>
             {fresh ? "● Đồng bộ Backend" : "● Đang chờ dữ liệu mới"}
@@ -430,14 +437,13 @@ function Dashboard() {
             <MissionMap
               drones={fleet.drones}
               executions={fleet.executions}
+              dockedIds={dockedIds}
               selected={selected}
               onError={setMapError}
             />
             {mapError && <div className="error-overlay">{mapError}</div>}
             <div className="map-caption">
-              UAV sẵn sàng sau khi kết thúc nhiệm vụ được hiển thị tại trạm. UAV
-              đang thực hiện nhiệm vụ sử dụng vị trí từ Backend. Lịch sử chuyến
-              bay được giữ nguyên.
+              UAV đã xác minh đỗ hiển thị tại trạm. Vị trí bay và vị trí cuối được đọc từ snapshot Backend.
             </div>
           </section>
           <aside className="telemetry">
@@ -449,6 +455,8 @@ function Dashboard() {
               "Mission status": execution?.mission_status,
               "Order status": execution?.order_status,
               "Drone status": drone?.status,
+              "Pin DB": drone ? `${drone.battery_pct}%` : undefined,
+              "Khoang mô phỏng": !selectedHardware && snapshot ? (snapshot.cargoOnBoard ? "Còn hàng" : "Đã bàn giao") : undefined,
               Execution: execution?.execution_status,
               Revision: execution?.revision,
               "Flight state (snapshot)": snapshot?.flightState,
@@ -471,7 +479,7 @@ function Dashboard() {
                 <b>{v ?? "—"}</b>
               </div>
             ))}
-            <div className="section-title">ESP32 · UAV-01</div>
+            {selectedHardware && <><div className="section-title">ESP32 · UAV-01</div>
             {Object.entries({
               "Kết nối": device?.status,
               Mode: device?.telemetry?.deviceMode,
@@ -486,7 +494,16 @@ function Dashboard() {
                 <span>{k}</span>
                 <b>{v ?? "—"}</b>
               </div>
-            ))}
+            ))}</>}
+            <div className="section-title">INCIDENT ĐANG MỞ</div>
+            {fleet.incidents.filter(i => i.drone_id === selected).map(i =>
+              <div className="metric" key={i.id}><span>{i.incident_type}</span><b>{i.severity}</b></div>
+            )}
+            {execution?.execution_status === "INTERRUPTED" && <p className="muted">Mission cần xác minh và recovery; Backend không tự tiếp tục.</p>}
+            <div className="section-title">MISSION GẦN ĐÂY</div>
+            {fleet.missions.filter(m => m.drone_id === selected).slice(0, 5).map(m =>
+              <div className="metric" key={m.id}><span>{m.id}</span><b>{m.status}</b></div>
+            )}
             <div className="section-title">NHẬT KÝ SNAPSHOT</div>
             <div className="event-log">
               {snapshot?.events

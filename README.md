@@ -33,7 +33,7 @@ chặng cuối trên Web, Mobile và Desktop.
 
 Phase 3 đã hoàn tất SIT. Các bước 7.1–7.6 và 7.8 PASS. Bước 7.7 **PASS WITH ACCEPTED EXCEPTION** vì một Order demo lịch sử đã được đối soát, kết quả giao hàng chưa xác định.
 
-Station Charging đã nghiệm thu trên database Phase 3 sau migration 004. UAV-02 sạc bằng Backend Scheduler, UAV-01 dùng ADC ESP32 khi tăng biến trở Wokwi. Hai UAV đã được thu hồi mô phỏng qua API ADMIN có audit và đã sạc tới 100% trong ca thử live. Tiếp theo là mở rộng Software Runtime cho UAV-03 theo kiến trúc Hybrid Simulation, rồi tiếp tục kế hoạch đa nền tảng.
+Station Charging đã nghiệm thu trên database Phase 3 sau migration 004. UAV-02 sạc bằng Backend Scheduler, UAV-01 dùng ADC ESP32 khi tăng biến trở Wokwi. Trên database cô lập, ba UAV đã hoàn tất giao hàng trong cùng một lượt Hybrid, mỗi Order có một xác nhận. Sau tối ưu telemetry của UAV-01, khoảng cách nhận lớn nhất là 3.191 ms trong lượt này, dưới ngưỡng 8.000 ms.
 
 ## 6. Khởi động Phase 3
 
@@ -51,4 +51,4 @@ Xem [bàn giao Phase 3](docs/07-testing/phase3-acceptance.md) và [báo cáo SIT
 
 Xem [sạc tại trạm](docs/04-database-api/station-charging.md) để biết điều kiện về trạm, quyền ADMIN thu hồi UAV-01/UAV-02, cấu hình tốc độ sạc UAV-02 và cách điều chỉnh biến trở UAV-01.
 
-Xem [kế hoạch Hybrid Simulation](docs/03-simulation/hybrid-uav03-plan.md) để biết phạm vi mở rộng Software Runtime cho UAV-03 và tiêu chí kiểm thử. Mô hình tiếp theo dùng một ESP32 cho UAV-01.
+Hybrid Simulation dùng một ESP32 Wokwi cho UAV-01 và một scheduler Software Runtime chung cho UAV-02/UAV-03. Trên database Phase 3, ADMIN đã kích hoạt UAV-03 tại station-01. UAV-03 ở AVAILABLE với pin 85%, đủ điều kiện phân công và sạc theo các kiểm tra hiện hành. [Kết quả kiểm thử và commissioning UAV-03](docs/03-simulation/hybrid-uav03-plan.md).

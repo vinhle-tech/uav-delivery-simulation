@@ -2,8 +2,7 @@
 
 const { reject } = require("../middlewares/http");
 
-const SOFTWARE_DRONE = "uav-02";
-const HARDWARE_DRONE = "uav-01";
+const { HARDWARE_DRONE, isSoftwareDrone, requiresCommissioning, runtimeKind } = require("../simulation/runtime-fleet");
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const reason = (code, message) => ({ code, message });
 
@@ -29,7 +28,7 @@ function docked(drone, sample) {
 
 function recoveryHome(drone) {
   const {home, snapshot} = drone;
-  return [SOFTWARE_DRONE, HARDWARE_DRONE].includes(drone.id) && drone.manually_recovered &&
+  return runtimeKind(drone.id) && drone.manually_recovered &&
     drone.last_station_id === drone.station_id && drone.last_mission_status === "FAILED" &&
     drone.execution_status === "FAILED" && snapshot?.missionId === drone.last_mission_id &&
     snapshot.droneId === drone.id && ["lat", "lon", "altitudeM"].every(k => Number.isFinite(snapshot.position?.[k])) &&
@@ -65,7 +64,7 @@ function hardwareAtPad(drone, sample) {
 
 function startBlock(drone, session, target, view) {
   const hw = drone.id === HARDWARE_DRONE;
-  if (drone.id !== SOFTWARE_DRONE && (!hw || !view)) return reason("CHARGING_NOT_SUPPORTED", "UAV chưa hỗ trợ sạc tại trạm.");
+  if (!isSoftwareDrone(drone.id) && (!hw || !view)) return reason("CHARGING_NOT_SUPPORTED", "UAV chưa hỗ trợ sạc tại trạm.");
   if (session) return reason("CHARGING_ACTIVE", "UAV đang có phiên sạc.");
   const interlock = safetyBlock(drone);
   if (interlock) return interlock;
@@ -123,7 +122,7 @@ function createChargingService({ store, rate = 10, clock = db => store.now(db), 
     const current = Number(session.current_battery_pct);
     const target = Number(session.target_battery_pct);
     if (drone.status !== "CHARGING" || drone.station_id !== session.station_id || safetyBlock(drone) ||
-        Number(drone.battery_pct) !== current || (!hw && !docked(drone))) {
+        Number(drone.battery_pct) !== current || (!hw && (!isSoftwareDrone(drone.id) || !docked(drone)))) {
       return interrupt(db, drone, session, now, "SAFETY_INTERLOCK", actor);
     }
     let battery, observed;
@@ -173,9 +172,9 @@ function createChargingService({ store, rate = 10, clock = db => store.now(db), 
 
   return {
     async status(id) {
-      // Keep the state and eligibility in the same snapshot as assignment and charging writers.
+      // Keep Fleet, eligibility and session reads consistent without waiting on a flight's row lock.
       return store.transaction(async db => {
-        const drone = await lock(db, id);
+        const drone = await context(db, id);
         const active = await store.active(db, id);
         const view = id === HARDWARE_DRONE ? hardware?.status() : undefined;
         const blocked = startBlock(drone, active, 100, view);
@@ -183,10 +182,32 @@ function createChargingService({ store, rate = 10, clock = db => store.now(db), 
         const lastFault = latest?.status === "INTERRUPTED" ? await store.interruption(db, latest) : null;
         return { drone_id: id, status: drone.status, battery_pct: Number(drone.battery_pct),
           station_id: drone.station_id, can_start: !blocked, blocked, active_session: present(active),
+          dock_verified: !safetyBlock(drone) && (id === HARDWARE_DRONE
+            ? !!hardwareSample(view).sample && hardwareAtPad(drone, view.telemetry) : !!docked(drone)),
           connection: id === HARDWARE_DRONE ? view?.status ?? "OFFLINE" : null,
           last_session: present(latest), last_fault: lastFault?.reason ?? null,
           hardware_dock_initializable: id === HARDWARE_DRONE && !drone.last_mission_id && blocked?.code === "DOCK_NOT_VERIFIED",
           dock_recovery_mission_id: blocked?.code === "DOCK_NOT_VERIFIED" && recoveryHome(drone) ? drone.last_mission_id : null };
+      }, { readOnly: true });
+    },
+    async commissionSoftware(id, body, actor) {
+      if (body?.confirmSimulatedPlacement !== true || typeof body.stationId !== "string" ||
+          Object.keys(body).some(key => !["stationId", "confirmSimulatedPlacement"].includes(key))) {
+        reject(400, "INVALID_COMMISSIONING", "Cần xác nhận đặt UAV mô phỏng tại trạm.");
+      }
+      return store.transaction(async db => {
+        const drone = await lock(db, id);
+        if (!requiresCommissioning(id) || drone.station_id !== body.stationId ||
+            drone.has_mission_history || safetyBlock(drone) || await store.active(db, id)) {
+          reject(409, "COMMISSIONING_NOT_ALLOWED", "UAV không đủ điều kiện kích hoạt tại trạm.");
+        }
+        if (drone.status === "AVAILABLE" && drone.initially_docked) return { replayed: true };
+        if (drone.status !== "MAINTENANCE" || drone.initially_docked)
+          reject(409, "COMMISSIONING_NOT_ALLOWED", "Cần UAV MAINTENANCE chưa kích hoạt.");
+        const now = await clock(db);
+        const event = await store.commissionSoftware(db, drone, actor, now);
+        await store.updateDrone(db, id, "AVAILABLE", drone.battery_pct, now);
+        return { event_id: event.id, replayed: false };
       });
     },
     async initializeHardwareDock(id, body, actor) {

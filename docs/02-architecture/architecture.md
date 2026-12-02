@@ -86,6 +86,12 @@ Chứa:
 
 Bản thực nghiệm trong `experiments/flight-controller/` chưa phải là hệ thống điều khiển bay vật lý hoàn chỉnh. Khi tích hợp backend, mã này sẽ được nâng cấp và chia module phù hợp, không cần sao chép Flight Controller vào ba Client.
 
+### Hybrid Simulation
+
+Một Backend và một PostgreSQL quản lý ba UAV. UAV-01 dùng một Hardware Runtime kết nối một ESP32 Wokwi. UAV-02 và UAV-03 dùng một Software Runtime với scheduler chung và một engine riêng cho mỗi Mission trong Engine Registry. Station Charging dùng một scheduler chung; ADC ESP32 là nguồn duy nhất khi sạc phần cứng. Metadata Runtime được dùng chung cho định tuyến, phân công và hiển thị Fleet. Mất MQTT chỉ ảnh hưởng Runtime phần cứng.
+
+ESP32 lập lịch telemetry theo thời gian mô phỏng, 100 ms khi PWM hoạt động và 1.000 ms khi nghỉ. Hardware Runtime đánh giá độ mới theo thời gian thực kể từ mẫu hợp lệ Backend nhận. Wokwi có thể chạy chậm hơn thời gian thực khi mô phỏng PWM. Phép đo Hybrid đối chiếu seq và boot với mốc nhận MQTT trong Backend. [Kết quả đo trên database cô lập](../03-simulation/hybrid-uav03-plan.md#điều-tra-telemetry_stale-ngày-2026-12-02).
+
 ### 4.5. Socket.IO Gateway
 
 Xác thực kết nối; phân phối `drone:telemetry`, `drone:state_changed`, `mission:updated`, `order:updated`, `incident:created`. Chỉ các Client có quyền mới nhận dữ liệu phù hợp. Socket.IO chủ yếu phân phối trạng thái, **không phải nguồn dữ liệu có thẩm quyền**.

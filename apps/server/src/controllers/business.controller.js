@@ -1,8 +1,13 @@
 const service=require('../services/business.service');
 const config=require('../config/env');
-module.exports=io=>({
+const {runtimeKind,requiresCommissioning}=require('../simulation/runtime-fleet');
+module.exports=(io,runtime)=>({
  health:async(req,res)=>{const db=await service.health();res.json({ok:true,database:db.ok===1,backend:'phase3-server',databaseName:config.database});},
- drones:async(req,res)=>res.json(await service.drones()),
+ drones:async(req,res)=>res.json((await service.drones()).map(({commissioned,...d})=>({
+  ...d,runtime_kind:runtimeKind(d.id),
+  runtime_enabled:runtime.allowed(d.id)&&(!requiresCommissioning(d.id)||commissioned),
+ }))),
+ incidents:async(req,res)=>res.json(await service.openIncidents()),
  orders:async(req,res)=>res.json(await service.orders()),
  createOrder:async(req,res)=>res.status(201).json(await service.createOrder(req.body)),
  missions:async(req,res)=>res.json(await service.missions()),

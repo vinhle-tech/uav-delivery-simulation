@@ -35,7 +35,7 @@ test("station charging and assignment share PostgreSQL locks and survive restart
   let service = createChargingService({ store, clock: () => new Date(time) });
   assert.equal(await store.available(), true);
   assert.equal((await service.status(id)).can_start, true);
-  await rejects(service.start("uav-03", { sessionId: randomUUID() }, actor), "CHARGING_NOT_SUPPORTED");
+  await rejects(service.start("uav-03", { sessionId: randomUUID() }, actor), "DRONE_NOT_AVAILABLE");
   await rejects(service.start("uav-01", { sessionId: randomUUID() }, actor), "CHARGING_NOT_SUPPORTED");
   await rejects(service.start(id, { sessionId: randomUUID(), targetBatteryPct: 101 }, actor), "INVALID_CHARGING_REQUEST");
   await rejects(service.start(id, { sessionId: randomUUID(), targetBatteryPct: 35 }, actor), "CHARGING_TARGET_REACHED");

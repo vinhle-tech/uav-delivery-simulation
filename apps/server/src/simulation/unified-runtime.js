@@ -5,16 +5,17 @@ const {MissionConfigError}=require('./mission-config');
 const {createExecutionStore}=require('../repositories/mission-execution.repository');
 const {asyncRoute,fail}=require('../middlewares/http');
 const {traceStart,traceId}=require('./start-diagnostics');
+const {HARDWARE_DRONE,isSoftwareDrone}=require('./runtime-fleet');
 function createUnifiedRuntime({pool,core,realtime,hardware,log=console}){
  const software=createSoftwareRuntime({pool,core,realtime,log});
  const store=createExecutionStore(pool);
- const activeIds=async()=> (await pool.query("SELECT e.mission_id FROM mission_executions e JOIN missions m ON m.id=e.mission_id WHERE e.execution_status='ACTIVE' AND m.drone_id='uav-01' ORDER BY e.mission_id")).rows.map(r=>r.mission_id);
+ const activeIds=async()=> (await pool.query("SELECT e.mission_id FROM mission_executions e JOIN missions m ON m.id=e.mission_id WHERE e.execution_status='ACTIVE' AND m.drone_id=$1 ORDER BY e.mission_id",[HARDWARE_DRONE])).rows.map(r=>r.mission_id);
  store.activeIds=activeIds;
- const orch=new MissionOrchestrator({store,core,allowSimulation:d=>d==='uav-01',hardware});
+ const orch=new MissionOrchestrator({store,core,allowSimulation:d=>d===HARDWARE_DRONE,hardware});
  const scheduler=createScheduler({activeIds,tick:(id,dt)=>orch.tick(id,dt),onUpdate:async(id,e)=>{if(e)await realtime.emit('mission:execution',{missionId:id,revision:e.revision,executionStatus:e.execution_status});},onError:e=>log.error('[HARDWARE TICK]',e.code||e.name)});
- const allowed=d=>d==='uav-02'||(d==='uav-01'&&!!hardware);
+ const allowed=d=>isSoftwareDrone(d)||(d===HARDWARE_DRONE&&!!hardware);
  async function read(id){return software.read(id);}
- async function command(id,body,actorUserId){const e=await read(id);if(!e)throw new ExecutionError('MISSION_NOT_FOUND','Mission not found',404);if(!allowed(e.drone_id))throw new ExecutionError('DEVICE_INTEGRATION_REQUIRED','Device not enabled',409);if(e.drone_id==='uav-02')return software.command(id,body,actorUserId);if(!body||typeof body!=='object'||Array.isArray(body))throw new ExecutionError('INVALID_COMMAND','Invalid command',400);return orch.command(id,{commandId:body.commandId,command:body.command,expectedRevision:body.expectedRevision,success:body.success,actorUserId});}
+ async function command(id,body,actorUserId){const e=await read(id);if(!e)throw new ExecutionError('MISSION_NOT_FOUND','Mission not found',404);if(!allowed(e.drone_id))throw new ExecutionError('DEVICE_INTEGRATION_REQUIRED','Device not enabled',409);if(isSoftwareDrone(e.drone_id))return software.command(id,body,actorUserId);if(!body||typeof body!=='object'||Array.isArray(body))throw new ExecutionError('INVALID_COMMAND','Invalid command',400);return orch.command(id,{commandId:body.commandId,command:body.command,expectedRevision:body.expectedRevision,success:body.success,actorUserId});}
  return {read,command,allowed,hardware,async recover(){return await software.recover()+await orch.recover();},start(){software.start();if(hardware)scheduler.start();},async stop(){await Promise.all([software.stop(),scheduler.stop()]);}};
 }
 function attachUnifiedRoutes(app,runtime){

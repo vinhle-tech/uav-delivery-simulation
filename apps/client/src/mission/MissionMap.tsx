@@ -9,8 +9,7 @@ import {
   Color,
   Cartesian2,
   ConstantProperty,
-  CallbackPositionProperty,
-  CallbackProperty,
+  ConstantPositionProperty,
   Entity,
 } from "cesium";
 
@@ -20,10 +19,9 @@ type Props = {
   drones: Drone[];
   executions: Execution[];
   selected: string;
+  dockedIds: string[];
   onError: (s: string) => void;
 };
-
-const UAV_IDS = ["uav-01", "uav-02"];
 
 const at = (p: Point) => Cartesian3.fromDegrees(p.lon, p.lat, p.altitudeM);
 
@@ -31,6 +29,7 @@ export default function MissionMap({
   drones,
   executions,
   selected,
+  dockedIds,
   onError,
 }: Props) {
   const container = useRef<HTMLDivElement>(null);
@@ -61,39 +60,17 @@ export default function MissionMap({
     return refs.current.drones.find((d) => d.id === id);
   }
 
-  // UAV da ket thuc mission va san sang
-  function isParked(id: string): boolean {
-    const drone = findDrone(id);
-    const execution = findExecution(id);
-
-    if (drone?.status !== "AVAILABLE") {
-      return false;
-    }
-
-    return (
-      !execution ||
-      execution.mission_status === "COMPLETED" ||
-      execution.mission_status === "FAILED"
-    );
+  function isParked(id: string) {
+    return dockedIds.includes(id);
   }
 
-  // Vi tri hien thi cua UAV
   function getDisplayPosition(id: string) {
     const execution = findExecution(id);
-
-    if (!execution?.config) {
-      return undefined;
+    const drone = findDrone(id);
+    if (drone && isParked(id)) {
+      return { lat: Number(drone.latitude), lon: Number(drone.longitude), altitudeM: execution?.config?.home.altitudeM ?? 0 };
     }
-
-    // UAV san sang sau khi ket thuc mission:
-    // hien thi tai tram xuat phat
-    if (isParked(id)) {
-      return execution.config.home;
-    }
-
-    // UAV dang hoat dong hoac gap su co:
-    // su dung vi tri snapshot
-    return execution.snapshot?.position ?? execution.config.home;
+    return execution?.snapshot?.position;
   }
 
   // Tuyen bay hien thi
@@ -145,6 +122,8 @@ export default function MissionMap({
         infoBox: false,
         selectionIndicator: false,
         fullscreenButton: false,
+        requestRenderMode: true,
+        maximumRenderTimeChange: Infinity,
       });
 
       viewer.current = v;
@@ -153,80 +132,6 @@ export default function MissionMap({
         destination: Cartesian3.fromDegrees(105.8542, 21.0285, 1900),
       });
 
-      for (const id of UAV_IDS) {
-        const color = id === "uav-01" ? Color.YELLOW : Color.CYAN;
-
-        // Marker UAV
-        const marker = v.entities.add({
-          id,
-          show: false,
-
-          position: new CallbackPositionProperty(() => {
-            const position = getDisplayPosition(id);
-
-            return position ? at(position) : Cartesian3.ZERO;
-          }, false),
-
-          point: {
-            pixelSize: 15,
-            color,
-            outlineColor: Color.WHITE,
-            outlineWidth: 2,
-          },
-
-          box: {
-            dimensions: new Cartesian3(5, 3, 1),
-            material: color.withAlpha(0.85),
-          },
-
-          label: {
-            text: id.toUpperCase(),
-            font: "14px sans-serif",
-            showBackground: true,
-            pixelOffset: new Cartesian2(0, -20),
-          },
-        });
-
-        markers.current.set(id, marker);
-
-        // Tuyen bay
-        v.entities.add({
-          id: id + "-route",
-          show: false,
-
-          polyline: {
-            positions: new CallbackProperty(() => getDisplayRoute(id), false),
-
-            width: 3,
-            material: color.withAlpha(0.75),
-          },
-        });
-
-        // Tram xuat phat va diem giao hang
-        for (const key of ["home", "delivery"] as const) {
-          v.entities.add({
-            id: id + "-" + key,
-            show: false,
-
-            position: new CallbackPositionProperty(() => {
-              const position = findExecution(id)?.config?.[key];
-
-              return position ? at(position) : Cartesian3.ZERO;
-            }, false),
-
-            point: {
-              pixelSize: 9,
-              color: key === "home" ? Color.LIME : Color.ORANGE,
-            },
-
-            label: {
-              text: id + " " + key,
-              font: "11px sans-serif",
-              showBackground: true,
-            },
-          });
-        }
-      }
     } catch (e) {
       err.current(e instanceof Error ? e.message : String(e));
 
@@ -249,11 +154,82 @@ export default function MissionMap({
 
   // Dong bo marker khi Backend cap nhat
   useEffect(() => {
+    const v = viewer.current;
+    if (!v) return;
+    for (const id of markers.current.keys()) {
+      if (drones.some(d => d.id === id && d.runtime_kind)) continue;
+      for (const suffix of ["", "-route", "-home", "-delivery"]) v.entities.removeById(id + suffix);
+      markers.current.delete(id);
+    }
+    for (const [index, { id, runtime_kind }] of drones.entries()) {
+      if (!runtime_kind || markers.current.has(id)) continue;
+      const color = runtime_kind === "HARDWARE" ? Color.YELLOW : index === 1 ? Color.CYAN : Color.LIME;
+
+      // Marker UAV
+      const marker = v.entities.add({
+        id,
+        show: false,
+
+        point: {
+          pixelSize: 15,
+          color,
+          outlineColor: Color.WHITE,
+          outlineWidth: 2,
+        },
+
+        box: {
+          dimensions: new Cartesian3(5, 3, 1),
+          material: color.withAlpha(0.85),
+        },
+
+        label: {
+          text: id.toUpperCase(),
+          font: "14px sans-serif",
+          showBackground: true,
+          pixelOffset: new Cartesian2(0, -20),
+        },
+      });
+
+      markers.current.set(id, marker);
+
+      // Tuyen bay
+      v.entities.add({
+        id: id + "-route",
+        show: false,
+
+        polyline: {
+
+          width: 3,
+          material: color.withAlpha(0.75),
+        },
+      });
+
+      // Tram xuat phat va diem giao hang
+      for (const key of ["home", "delivery"] as const) {
+        v.entities.add({
+          id: id + "-" + key,
+          show: false,
+
+          point: {
+            pixelSize: 9,
+            color: key === "home" ? Color.LIME : Color.ORANGE,
+          },
+
+          label: {
+            text: id + " " + key,
+            font: "11px sans-serif",
+            showBackground: true,
+          },
+        });
+      }
+    }
     for (const [id, marker] of markers.current) {
       const execution = findExecution(id);
       const parked = isParked(id);
 
-      marker.show = !!getDisplayPosition(id);
+      const position = getDisplayPosition(id);
+      marker.show = !!position;
+      if (position) marker.position = new ConstantPositionProperty(at(position));
 
       // UAV dang duoc chon co marker lon hon
       if (marker.point) {
@@ -267,7 +243,7 @@ export default function MissionMap({
       if (marker.label) {
         marker.label.pixelOffset = new ConstantProperty(
           parked
-            ? new Cartesian2(id === "uav-01" ? -50 : 50, -25)
+            ? new Cartesian2((dockedIds.indexOf(id) - (dockedIds.length - 1) / 2) * 65, -25)
             : new Cartesian2(0, -20),
         );
       }
@@ -275,24 +251,28 @@ export default function MissionMap({
       const route = viewer.current?.entities.getById(id + "-route");
 
       if (route) {
-        route.show = marker.show && !parked && getDisplayRoute(id).length >= 2;
+        const positions = getDisplayRoute(id);
+        route.show = marker.show && !parked && positions.length >= 2;
+        if (route.polyline) route.polyline.positions = new ConstantProperty(positions);
       }
 
       const home = viewer.current?.entities.getById(id + "-home");
 
       if (home) {
         home.show = !!execution?.config?.home;
+        if (execution?.config?.home) home.position = new ConstantPositionProperty(at(execution.config.home));
       }
 
       const delivery = viewer.current?.entities.getById(id + "-delivery");
 
       if (delivery) {
         delivery.show = marker.show && !parked && !!execution?.config?.delivery;
+        if (execution?.config?.delivery) delivery.position = new ConstantPositionProperty(at(execution.config.delivery));
       }
     }
 
     viewer.current?.scene.requestRender();
-  }, [drones, executions, selected]);
+  }, [drones, executions, selected, dockedIds]);
 
   // Camera di chuyen den dung vi tri hien thi
   function focus() {

@@ -1,5 +1,8 @@
 "use strict";
 
+const { HARDWARE_DRONE, SOFTWARE_DRONES } = require("../src/simulation/runtime-fleet");
+const chargingDroneIds = [HARDWARE_DRONE, ...SOFTWARE_DRONES].map(id => "'" + id + "'").join(",");
+
 const queries = {
   connection: `SELECT current_database() AS database,
     current_setting('server_version') AS server_version,
@@ -68,7 +71,7 @@ const queries = {
     SELECT 'CHARGING_SESSION_FLEET_MISMATCH', c.id::text, d.status
     FROM public.charging_sessions c JOIN public.drones d ON d.id=c.drone_id
     WHERE c.status='CHARGING' AND (d.status<>'CHARGING' OR d.station_id<>c.station_id
-      OR d.battery_pct<>c.current_battery_pct OR d.id NOT IN ('uav-01','uav-02'))
+      OR d.battery_pct<>c.current_battery_pct OR d.id NOT IN (${chargingDroneIds}))
     UNION ALL
     SELECT 'CHARGING_SESSION_MISSION_CONFLICT', c.id::text, m.id
     FROM public.charging_sessions c JOIN public.missions m ON m.drone_id=c.drone_id

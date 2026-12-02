@@ -1,8 +1,9 @@
 const {asyncRoute}=require('../middlewares/http');
 const controller=require('../controllers/business.controller');
-module.exports=(app,io)=>{const c=controller(io);
+module.exports=(app,io,runtime)=>{const c=controller(io,runtime);
  app.get('/health',asyncRoute(c.health));
  app.get('/api/drones',asyncRoute(c.drones));
+ app.get('/api/incidents',asyncRoute(c.incidents));
  app.get('/api/orders',asyncRoute(c.orders));
  app.post('/api/orders',asyncRoute(c.createOrder));
  app.get('/api/missions',asyncRoute(c.missions));

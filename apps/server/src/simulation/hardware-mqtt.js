@@ -102,9 +102,20 @@ function connectHardware(realtime) {
   client.on("error", () => console.warn("[MISSION MQTT] Connection error"));
   client.on("message", (topic, payload, packet) => {
     if (payload.length > 4096 || packet.retain) return;
+    const isTelemetry = topic === prefix + "/telemetry";
+    const timing = isTelemetry && process.env.MISSION_START_DIAGNOSTICS === "1";
+    const subscriberAt = timing ? Date.now() : 0;
+    const arrival = timing ? performance.now() : 0;
     try {
       const data = JSON.parse(payload.toString());
-      if (topic === `${prefix}/telemetry`) state.acceptTelemetry(data);
+      if (isTelemetry) {
+        const parsed = timing ? performance.now() : 0;
+        const accepted = state.acceptTelemetry(data);
+        if (timing) traceStart("mqtt.telemetry.processed", {
+          subscriberAt, seq: Number.isSafeInteger(data?.seq) ? data.seq : undefined,
+          parseMs: parsed - arrival, acceptMs: performance.now() - parsed, accepted,
+        });
+      }
       if (topic === `${prefix}/ack`) {
         traceStart("mqtt.ack.received", { schema: Number.isInteger(data?.schemaVersion) ? data.schemaVersion : undefined });
         state.acceptAck(data);

@@ -6,10 +6,10 @@ function createChargingStore(pool) {
     async available() {
       return (await first(pool, "SELECT to_regclass('public.charging_sessions') IS NOT NULL AS present")).present;
     },
-    async transaction(work) {
+    async transaction(work, { readOnly = false } = {}) {
       const db = await pool.connect();
       try {
-        await db.query("BEGIN");
+        await db.query(readOnly ? "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY" : "BEGIN");
         const result = await work(db);
         await db.query("COMMIT");
         return result;
@@ -31,8 +31,14 @@ function createChargingStore(pool) {
         EXISTS(SELECT 1 FROM mission_executions e JOIN missions m ON m.id=e.mission_id
           WHERE m.drone_id=d.id AND e.execution_status='ACTIVE') AS flying,
         EXISTS(SELECT 1 FROM incidents WHERE drone_id=d.id AND status='OPEN') AS incident,
+        EXISTS(SELECT 1 FROM missions WHERE drone_id=d.id) AS has_mission_history,
         EXISTS(SELECT 1 FROM drone_events v WHERE v.drone_id=d.id AND v.event_type='SOFTWARE_DOCK_INITIALIZED'
-          AND v.details->>'stationId'=d.station_id AND v.details->>'source'='FRESH_DEMO_SEED') AS initially_docked,
+          AND v.details->>'stationId'=d.station_id AND (
+            v.details->>'source'='FRESH_DEMO_SEED' OR
+            (v.details->>'source'='SIMULATED_COMMISSIONING' AND
+             v.details->'lat'=to_jsonb(s.latitude) AND v.details->'lon'=to_jsonb(s.longitude) AND NOT EXISTS (
+              SELECT 1 FROM drone_events later WHERE later.drone_id=d.id
+                AND later.event_type='SOFTWARE_COMMISSIONING_REVERTED' AND later.id>v.id)))) AS initially_docked,
         last.id AS last_mission_id,last.station_id AS last_station_id,last.status AS last_mission_status,
         last.version AS mission_version,last.revision AS execution_revision,
         EXISTS(SELECT 1 FROM drone_events v WHERE v.drone_id=d.id AND v.mission_id=last.id
@@ -50,6 +56,12 @@ function createChargingStore(pool) {
         ORDER BY GREATEST(m.started_at,m.created_at) DESC,m.created_at DESC,m.id DESC LIMIT 1
       ) last ON true
       WHERE d.id=$1`, [id]),
+    commissionSoftware: (db, drone, actor, now) => first(db, `
+      INSERT INTO drone_events(drone_id,event_type,details,created_at)
+      VALUES($1,'SOFTWARE_DOCK_INITIALIZED',$2,$3) RETURNING id`,
+      [drone.id,{ source:"SIMULATED_COMMISSIONING",stationId:drone.station_id,
+        lat:Number(drone.latitude),lon:Number(drone.longitude),actorUserId:actor,
+        before:"MAINTENANCE",after:"AVAILABLE",batteryPct:Number(drone.battery_pct) },now]),
     async recordDock(db, drone, actor, position, now, sample) {
       return first(db, `INSERT INTO drone_events(drone_id,mission_id,event_type,details,created_at)
         VALUES($1,$2,$3,$4,$5) RETURNING id`,

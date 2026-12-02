@@ -212,3 +212,16 @@ Mặc định mọi test là **NOT RUN**. Hãy ghi kết quả chạy thật và
 | TC-CHG-06 | Admin thu hồi mô phỏng sau một Mission đã recovery; thử cùng Mission khi đang bay hoặc dùng sai role | OPERATOR nhận 403. Mission đang giữ chỗ hoặc ID sai bị chặn. Event ghi đúng phiên bản; snapshot và pin không đổi. |
 | TC-CHG-07 | ADC cùng boot, seq cũ/trùng, đạt mục tiêu, reload và restart | Chỉ ADC mới và an toàn tạo tiến độ. Web reload giữ phiên. Cùng boot sau restart tiếp tục từ checkpoint đã lưu. |
 | TC-CHG-08 | Reboot, mất telemetry, hai UAV sạc và sạc song song với UAV khác đang bay | Phiên hardware mất interlock chuyển INTERRUPTED và Drone EMERGENCY. Tốc độ software và Mission của UAV khác hoạt động độc lập. |
+
+## I. Hybrid Simulation
+
+| ID | Ca thử | Kết quả mong đợi |
+|---|---|---|
+| TC-HYB-01 | UAV-03 MAINTENANCE, Admin commissioning ở trạm, sạc hai UAV phần mềm | Chặn trước khi có audit. Sau khi kích hoạt, hai phiên độc lập và cùng theo scheduler. |
+| TC-HYB-02 | Hai Software Runtime bay, PAUSE một UAV, reload và restart | Giữ đúng Mission, snapshot và revision. UAV kia vẫn tiến triển. Restart tạo một Incident cho mỗi Execution đang chạy. |
+| TC-HYB-03 | Ba UAV EN_ROUTE, PAUSE/RESUME từng Mission và bàn giao | Cả ba về trạm. Mỗi giao thành công có một xác nhận. Owner ESP32 được giải phóng. |
+| TC-HYB-04 | Đóng Wokwi khi hai Software Runtime đang bay | Chỉ UAV-01 bị gián đoạn do telemetry; UAV-02 và UAV-03 tiếp tục và có thể quay về. |
+| TC-HYB-05 | Đo thời gian thực, uptime, seq và boot của UAV-01 khi PWM hoạt động | So sánh một, hai và ba UAV trước và sau khi mở Web. Các mẫu hợp lệ đến trong ngưỡng 8.000 ms; đo riêng thời gian xử lý Backend. |
+| TC-HYB-06 | Hạ ADC khi UAV-01 đang bay | Mẫu pin thấp kích hoạt SAFE_STOP, PWM về 0, Execution bị gián đoạn theo interlock. |
+
+TC-HYB-03, TC-HYB-05 và TC-HYB-06 đạt trên database cô lập ngày 2026-12-02. [Bằng chứng, số liệu và database kiểm thử](../03-simulation/hybrid-uav03-plan.md#điều-tra-telemetry_stale-ngày-2026-12-02).
