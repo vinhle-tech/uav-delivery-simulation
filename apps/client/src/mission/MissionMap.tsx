@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 
 import {
-  Viewer,
+  CesiumWidget,
   ImageryLayer,
   OpenStreetMapImageryProvider,
   EllipsoidTerrainProvider,
@@ -33,7 +33,7 @@ export default function MissionMap({
   onError,
 }: Props) {
   const container = useRef<HTMLDivElement>(null);
-  const viewer = useRef<Viewer | null>(null);
+  const viewer = useRef<CesiumWidget | null>(null);
 
   const refs = useRef({
     drones,
@@ -99,12 +99,12 @@ export default function MissionMap({
   }
 
   useEffect(() => {
-    let v: Viewer | undefined;
+    let v: CesiumWidget | undefined;
 
     try {
       if (!container.current) return;
 
-      v = new Viewer(container.current, {
+      v = new CesiumWidget(container.current, {
         baseLayer: new ImageryLayer(
           new OpenStreetMapImageryProvider({
             url: "https://tile.openstreetmap.org/",
@@ -112,16 +112,6 @@ export default function MissionMap({
         ),
         terrainProvider: new EllipsoidTerrainProvider(),
 
-        animation: false,
-        timeline: false,
-        baseLayerPicker: false,
-        geocoder: false,
-        homeButton: false,
-        sceneModePicker: false,
-        navigationHelpButton: false,
-        infoBox: false,
-        selectionIndicator: false,
-        fullscreenButton: false,
         requestRenderMode: true,
         maximumRenderTimeChange: Infinity,
       });

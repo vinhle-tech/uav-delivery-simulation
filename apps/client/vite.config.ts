@@ -6,16 +6,17 @@ import { fileURLToPath, URL } from 'node:url';
 // Tải đúng mã TypeScript của Ngày 2, không nhân đôi Simulation Core.
 const coreRoot = fileURLToPath(new URL('../../packages/simulation-core', import.meta.url));
 
-export default defineConfig({
-  plugins: [react(), cesium()],
+export default defineConfig(({ mode }) => ({
+  plugins: [react(), cesium({ rebuildCesium: mode === 'desktop' })],
   resolve: {
-    alias: {
-      '@uav/simulation-core': fileURLToPath(new URL('../../packages/simulation-core/src/index.ts', import.meta.url)),
-    },
+    alias: [
+      ...(mode === 'desktop' ? [{ find: /^cesium$/, replacement: '@cesium/engine' }] : []),
+      { find: '@uav/simulation-core', replacement: fileURLToPath(new URL('../../packages/simulation-core/src/index.ts', import.meta.url)) },
+    ],
   },
   server: {
     port: 5173,
     strictPort: true,
     fs: { allow: [searchForWorkspaceRoot(process.cwd()), coreRoot] },
   },
-});
+}));

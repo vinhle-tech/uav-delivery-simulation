@@ -1,7 +1,12 @@
 export type User = {id:string;email:string;fullName:string;role:'ADMIN'|'OPERATOR'};
 export type Session = {user:User;accessToken:string;refreshToken:string;expiresIn:number};
 export type AuthState = {session:Session|null;busy:boolean;notice:string};
-export const BASE='http://127.0.0.1:3000';
+declare global {
+  interface Window {
+    uavDesktop?: Readonly<{ backendOrigin: string }>;
+  }
+}
+export const BASE=(typeof window==='undefined' ? undefined : window.uavDesktop?.backendOrigin) ?? 'http://127.0.0.1:3000';
 export function errorMessage(body:unknown):string {
   if(body && typeof body==='object' && 'error' in body){
     const e=body.error;

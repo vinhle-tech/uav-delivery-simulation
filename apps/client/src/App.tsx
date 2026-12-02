@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { io } from "socket.io-client";
 import AuthGate, { AccountBar } from "./auth/AuthGate";
-import { authFetch } from "./auth/session";
+import { authClient, authFetch, BASE } from "./auth/session";
 import { useAuth } from "./auth/useAuth";
 import MissionMap from "./mission/MissionMap";
 import {
@@ -60,8 +61,6 @@ const empty: Fleet = {
   charging: {},
   readAt: 0,
 };
-const get = <T,>(path: string) =>
-  json<T>(authFetch, path, { signal: AbortSignal.timeout(12000) });
 const post = <T,>(path: string, body: object) =>
   json<T>(authFetch, path, {
     method: "POST",
@@ -87,6 +86,7 @@ function Dashboard() {
     [pollError, setPollError] = useState(""),
     [mapError, setMapError] = useState(""),
     [busy, setBusy] = useState(false),
+    [socketUp, setSocketUp] = useState(false),
     [clock, setClock] = useState(Date.now());
   const inAction = useRef(false),
     alive = useRef(false),
@@ -94,9 +94,14 @@ function Dashboard() {
   useEffect(() => {
     alive.current = true;
     let cancelled = false;
-    let timer: ReturnType<typeof setTimeout>;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const requests = new AbortController();
+    const get = <T,>(path: string) => json<T>(authFetch, path, {
+      signal: AbortSignal.any([requests.signal, AbortSignal.timeout(12000)]),
+    });
     const clockTimer = setInterval(() => setClock(Date.now()), 500);
     async function poll() {
+      timer = undefined;
       const gen = generation.current;
       try {
         const [drones, orders, missions, incidents] = await Promise.all([
@@ -138,12 +143,38 @@ function Dashboard() {
         if (!cancelled) timer = setTimeout(poll, 1000);
       }
     }
+    const socket = io(BASE, {
+      autoConnect: false,
+      auth: cb => cb({ token: authClient.getSnapshot().session?.accessToken }),
+    });
+    socket.on("connect", () => {
+      setSocketUp(true);
+      // Reuse the polling loop, including after a reconnect.
+      if (timer !== undefined) {
+        clearTimeout(timer);
+        void poll();
+      }
+    });
+    socket.on("disconnect", () => setSocketUp(false));
+    let token = authClient.getSnapshot().session?.accessToken;
+    const unsubscribe = authClient.subscribe(() => {
+      const next = authClient.getSnapshot().session?.accessToken;
+      if (next === token) return;
+      token = next;
+      socket.disconnect();
+      if (next) socket.connect();
+    });
+    socket.connect();
     void poll();
     return () => {
       cancelled = true;
       alive.current = false;
+      requests.abort();
       clearTimeout(timer);
       clearInterval(clockTimer);
+      unsubscribe();
+      socket.removeAllListeners();
+      socket.disconnect();
     };
   }, []);
   const drone = fleet.drones.find((d) => d.id === selected),
@@ -287,6 +318,7 @@ function Dashboard() {
           <AccountBar />
           <h1>Điều phối giao hàng</h1>
           <p className="muted">PostgreSQL · Server Core · Mô phỏng</p>
+          <p className="muted">Socket.IO · {socketUp ? "Đã kết nối" : "Mất kết nối"}</p>
           <div className="section-title">ĐỘI UAV</div>
           <div className="drone-list">
             {fleet.drones.map((d) => {

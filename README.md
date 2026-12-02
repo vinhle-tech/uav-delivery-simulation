@@ -52,3 +52,7 @@ Xem [bàn giao Phase 3](docs/07-testing/phase3-acceptance.md) và [báo cáo SIT
 Xem [sạc tại trạm](docs/04-database-api/station-charging.md) để biết điều kiện về trạm, quyền ADMIN thu hồi UAV-01/UAV-02, cấu hình tốc độ sạc UAV-02 và cách điều chỉnh biến trở UAV-01.
 
 Hybrid Simulation dùng một ESP32 Wokwi cho UAV-01 và một scheduler Software Runtime chung cho UAV-02/UAV-03. Trên database Phase 3, ADMIN đã kích hoạt UAV-03 tại station-01. UAV-03 ở AVAILABLE với pin 85%, đủ điều kiện phân công và sạc theo các kiểm tra hiện hành. [Kết quả kiểm thử và commissioning UAV-03](docs/03-simulation/hybrid-uav03-plan.md).
+
+## 7. Windows Desktop
+
+Electron dùng chung giao diện React và kết nối tới Backend Phase 3 đang chạy. Sau khi khởi động Backend, chạy `npm.cmd --prefix apps/desktop run dev` để phát triển hoặc `npm.cmd --prefix apps/desktop run package:win` để tạo bản Windows x64. [Hướng dẫn cài đặt, cấu hình và kiểm thử Desktop](docs/02-architecture/windows-desktop.md).

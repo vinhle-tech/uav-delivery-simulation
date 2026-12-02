@@ -1,0 +1,20 @@
+{
+  "name": "uav-delivery-desktop",
+  "productName": "UAV Delivery System",
+  "version": "0.1.0",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "dev": "node tooling.mjs dev",
+    "build": "node tooling.mjs build",
+    "start": "node tooling.mjs start",
+    "package:win": "node tooling.mjs package",
+    "test": "node tests/smoke.mjs"
+  },
+  "devDependencies": {
+    "@electron/fuses": "2.1.3",
+    "@electron/packager": "20.3.1",
+    "@playwright/test": "1.65.1",
+    "electron": "45.5.0"
+  }
+}

@@ -11,7 +11,7 @@ export default function AuthGate({children}:{children:ReactNode}){
   async function submit(e:FormEvent<HTMLFormElement>){
     e.preventDefault();setError('');
     try{await authClient.login(email,password);}
-    catch(e){setError(e instanceof Error?e.message:'Không thể kết nối Backend.');}
+    catch(e){setError(e instanceof Error && !['TypeError','TimeoutError'].includes(e.name)?e.message:'Không thể kết nối Backend. Kiểm tra Backend đang chạy và thử lại.');}
     finally{setPassword('');setShow(false);}
   }
   if(auth.session)return <>{children}</>;
