@@ -5,6 +5,7 @@ const {requiresCommissioning}=require('../simulation/runtime-fleet');
 const allowed=new Map(Object.entries({start:{from:['READY'],to:'IN_PROGRESS',droneStatus:'BUSY'},pause:{from:['IN_PROGRESS'],to:'PAUSED'},resume:{from:['PAUSED'],to:'IN_PROGRESS'},'return-home':{from:['IN_PROGRESS','PAUSED'],to:'RETURNING'},complete:{from:['RETURNING'],to:'COMPLETED',droneStatus:'AVAILABLE'}}));
 module.exports={
  health:repo.health,drones:repo.drones,orders:repo.orders,missions:repo.missions,openIncidents:repo.openIncidents,
+ deliveryPoints:repo.deliveryPoints,
  async getMission(id){const m=await repo.mission(id);if(!m)reject(404,'MISSION_NOT_FOUND','Không tìm thấy Mission');return m;},
  async createOrder(body){const {deliveryPointId,weightKg}=body||{};
  if(typeof deliveryPointId!=='string'||typeof weightKg!=='number'||!Number.isFinite(weightKg)||weightKg<=0||weightKg>9999)reject(400,'INVALID_INPUT','deliveryPointId (string) và weightKg (số > 0) là bắt buộc');

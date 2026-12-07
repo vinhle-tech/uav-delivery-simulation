@@ -2,6 +2,8 @@
 
 Base URL (localhost): `http://127.0.0.1:3000`
 
+Backend có xác thực tại `apps/server` hỗ trợ [danh mục điểm giao Phase 3](api-contract.md#danh-mục-điểm-giao-của-backend-phase-3). Bảng bên dưới mô tả bản thực nghiệm cũ.
+
 ## Các API chạy được trong bài lab
 | Method | URL | Request body | Kết quả |
 |---|---|---|---|

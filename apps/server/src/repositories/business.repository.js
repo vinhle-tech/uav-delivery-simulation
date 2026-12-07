@@ -13,6 +13,9 @@ module.exports={
   FROM drones d JOIN drone_models dm ON dm.id=d.model_id JOIN stations s ON s.id=d.station_id ORDER BY d.id`),
  openIncidents:()=>rows("SELECT id,drone_id,mission_id,incident_type,severity FROM incidents WHERE status='OPEN' ORDER BY created_at DESC"),
  orders:()=>rows('SELECT * FROM orders ORDER BY created_at DESC LIMIT 100'),
+ deliveryPoints:()=>rows(`SELECT id,
+  CASE WHEN id='point-a' AND name='Diem nhan A' THEN 'Point A' ELSE name END AS name,
+  latitude,longitude FROM delivery_points ORDER BY id`),
  point:id=>first('SELECT 1 FROM delivery_points WHERE id=$1',[id]),
  insertOrder:(id,point,weight)=>first(`INSERT INTO orders(id,delivery_point_id,weight_kg,status) VALUES($1,$2,$3,'PENDING') RETURNING *`,[id,point,weight]),
  missions:()=>rows(`SELECT * FROM missions WHERE id IN (SELECT id FROM missions ORDER BY created_at DESC,id LIMIT 100)

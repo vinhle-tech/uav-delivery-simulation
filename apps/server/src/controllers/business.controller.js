@@ -9,6 +9,7 @@ module.exports=(io,runtime)=>({
  }))),
  incidents:async(req,res)=>res.json(await service.openIncidents()),
  orders:async(req,res)=>res.json(await service.orders()),
+ deliveryPoints:async(req,res)=>res.json(await service.deliveryPoints()),
  createOrder:async(req,res)=>res.status(201).json(await service.createOrder(req.body)),
  missions:async(req,res)=>res.json(await service.missions()),
  mission:async(req,res)=>res.json(await service.getMission(req.params.id)),

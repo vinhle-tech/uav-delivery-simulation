@@ -22,7 +22,7 @@ Nhân viên nhấn nút Create Order.
 1. Nhân viên mở màn hình Order List.
 2. Nhân viên nhấn Create Order.
 3. Hệ thống hiển thị form nhập thông tin.
-4. Nhân viên nhập khối lượng và điểm giao.
+4. Nhân viên nhập khối lượng và chọn một điểm từ danh mục Point A–E. Hệ thống hiển thị tọa độ và khoảng cách ước tính từ Station-01.
 5. Nhân viên nhấn Save.
 6. Hệ thống kiểm tra dữ liệu đầu vào.
 7. Hệ thống lưu đơn hàng vào Database.
@@ -47,7 +47,7 @@ E1 - Khối lượng không hợp lệ:
 
 E2 - Điểm giao không hợp lệ:
 
-- Điểm giao không tồn tại.
+- Chưa chọn điểm hoặc điểm giao không tồn tại trong danh mục Backend.
 - Hệ thống từ chối tạo đơn.
 
 E3 - Người dùng chưa đăng nhập:

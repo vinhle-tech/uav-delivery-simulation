@@ -7,6 +7,16 @@
 
 > **Phạm vi:** Phần 1–5 ghi đúng những endpoint **đã có trong code thử nghiệm**. Phần 6 là đặc tả **dự kiến để hoàn thiện MVP**, không được mô tả là đã chạy. Server hiện **chưa có đăng nhập hoặc kiểm tra phân quyền**, chỉ lắng nghe localhost; không công khai lên Internet.
 
+## Danh mục điểm giao của Backend Phase 3
+
+`GET /api/delivery-points` trên `apps/server` yêu cầu Bearer token của ADMIN hoặc OPERATOR. HTTP 200 trả mảng `id`, `name`, `latitude`, `longitude` từ PostgreSQL theo thứ tự ID. Latitude và longitude là JSON number. Ví dụ một phần tử:
+
+```json
+{"id":"point-b","name":"Point B","latitude":21.0307,"longitude":105.8558}
+```
+
+Thiếu hoặc sai token trả 401. Vai trò ngoài nhóm được phép trả 403. Endpoint chỉ đọc và không có sự kiện WebSocket riêng. Tên Point A cũ trong dữ liệu demo được chuẩn hóa ở màn trình bày API thành `Point A` để giữ nguyên bản ghi. `POST /api/orders` tiếp tục nhận `deliveryPointId` và `weightKg`, trả 201 với `delivery_point_id` đã chọn, 400 `INVALID_INPUT` nếu thiếu ID và 404 `POINT_NOT_FOUND` nếu ID không tồn tại. Execution của Mission trả thêm `delivery_point_id` và giữ config đã lưu khi START.
+
 ## 1. Quy ước
 
 - Client gửi/nhận JSON; các endpoint `POST` có `Content-Type: application/json`.

@@ -1,6 +1,6 @@
 # Security Hardening A – Phân tách credential PostgreSQL
 
-Ngày 07/12/2026, giờ Việt Nam. Kết quả hiện hành ở [mục 8](#8-triển-khai-role-runtime-đã-được-phê-duyệt). Các mục 1–7 lưu snapshot và thiết kế trước rollout. Khi đó Backend và experiment cùng dùng superuser `postgres`, pgAdmin có một profile trỏ tới cùng instance và role, và chưa tiếp nhận mật khẩu cho role runtime mới.
+Ngày 07/12/2026, giờ Việt Nam. [Mục 8](#8-triển-khai-role-runtime-đã-được-phê-duyệt) ghi kết quả rollout; [mục 9](#9-quyền-catalog-điểm-giao-phase-3) ghi cập nhật quyền catalog hiện hành. Các mục 1–7 lưu snapshot và thiết kế trước rollout. Khi đó Backend và experiment cùng dùng superuser `postgres`, pgAdmin có một profile trỏ tới cùng instance và role, và chưa tiếp nhận mật khẩu cho role runtime mới.
 
 Checkpoint Repository Cleanup `b56cf469e4a0ec5d155f694e8a7565390270fc17` trên `feature/phase3`. Commit chỉ gồm hai Git ignore, việc bỏ track cache TypeScript và ba tài liệu đã duyệt. `hybrid-dist/` và `telemetry-dist/` được tạm giữ, không thay đổi Windows ACL. [Biên bản cleanup](repository-cleanup.md)
 
@@ -311,4 +311,10 @@ Backend kiểm thử đã dừng, không còn kết nối fixture. Đã bỏ ngo
 
 - Đã so sánh số dòng và dấu vân tay dữ liệu toàn bộ 17 bảng public cùng hai sequence ở Phase 3 và MP-13 trước/sau. Hai DB giữ dữ liệu và owner theo snapshot. Phase 3 chỉ còn ngoại lệ đã duyệt `ord-45773963`; tác vụ không ghi dữ liệu nghiệp vụ tại đó. Order `ord-793db211` của MP-13 vẫn `PENDING`, chưa liên kết Mission, dữ liệu tài khoản ADMIN giữ nguyên.
 - Nếu cần quay lui, giữ DBA session, dừng pool thuộc tác vụ, khóa `uav_app` bằng NOLOGIN, khôi phục đúng HBA và env từ bản sao đã kiểm checksum, và thu hồi GRANT trực tiếp theo ma trận đã áp dụng. Mở kết nối DBA mới để xác minh đường khôi phục. Không cần đổi owner, xóa fixture hay đổi mật khẩu `postgres`.
+
+## 9. Quyền catalog điểm giao Phase 3
+
+Trong lượt triển khai danh mục năm điểm, Phase 3 được cấp duy nhất `GRANT SELECT (name) ON TABLE public.delivery_points TO uav_app;`. Hai snapshot quyền hiệu lực trên PostgreSQL kiểm lại **116 cột của 16 bảng runtime** trước và sau. Tổng số cột schema giữ 116. Số cột có ít nhất một quyền hiệu lực tăng từ **101 lên 102**, số cặp cột–quyền hiệu lực tăng từ **173 lên 174**. ACL trực tiếp tăng từ 92 lên 93 cột. Quyền mới không có grant option; không có INSERT, UPDATE hoặc DELETE điểm giao. Quyền vào database, schema, bảng, sequence, thuộc tính role, HBA và mọi cột khác giữ nguyên.
+
+Kết nối mới `uav_app` READ ONLY xác minh truy vấn catalog thực tế và các truy vấn cũ. Route HTTP chạy riêng qua middleware JWT thật và phiên auth tổng hợp trong bộ nhớ, với query thật bằng `uav_app`. ADMIN/OPERATOR đạt 200, thiếu token 401, vai trò không hợp lệ 403. Backend đầy đủ chưa được chạy trên Phase 3 vì recovery và scheduler có thể ghi dữ liệu. PostgreSQL superuser credential rotation vẫn NOT RUN. [Backup và kết quả triển khai](multiple-delivery-points-test-results.md#kết-quả-triển-khai-phase-3-ngày-07122026)
 - Profile local Backend đã bớt đặc quyền. Mật khẩu superuser cũ vẫn tồn tại và từng trùng MQTT. Việc rotate PostgreSQL superuser, rotate MQTT từng vai trò và phát hành firmware thay thế chưa thực hiện. Không dùng kết quả runtime để đánh dấu hoàn tất toàn bộ Security Hardening A.

@@ -4,6 +4,7 @@ import AuthGate, { AccountBar } from "./auth/AuthGate";
 import { authClient, authFetch, BASE } from "./auth/session";
 import { useAuth } from "./auth/useAuth";
 import MissionMap from "./mission/MissionMap";
+import { distanceM } from "@uav/simulation-core";
 import {
   active,
   chooseMission,
@@ -19,6 +20,7 @@ import {
   type Execution,
   type Device,
   type Incident,
+  type DeliveryPoint,
 } from "./mission/mission-client";
 import "./mission/mission.css";
 type ChargingSession = {
@@ -80,6 +82,13 @@ function Dashboard() {
   const isAdmin = useAuth().session?.user.role === "ADMIN";
   const [menuOpen, setMenuOpen] = useState(() => history.state?.uavMenu === true);
   const [foreground, setForeground] = useState(() => !document.hidden);
+  const [catalog, setCatalog] = useState<{
+    status: "loading" | "ready" | "error";
+    points: DeliveryPoint[];
+    error?: string;
+  }>({ status: "loading", points: [] });
+  const [catalogAttempt, setCatalogAttempt] = useState(0);
+  const [pointId, setPointId] = useState("");
   const [fleet, setFleet] = useState<Fleet>(empty),
     [selected, setSelected] = useState("uav-01"),
     [orderId, setOrderId] = useState(""),
@@ -112,6 +121,20 @@ function Dashboard() {
       window.removeEventListener("popstate", syncMenu);
     };
   }, []);
+  useEffect(() => {
+    if (!foreground) return;
+    const request = new AbortController();
+    setCatalog(current => ({ status: "loading", points: current.points }));
+    void json<DeliveryPoint[]>(authFetch, "/api/delivery-points", {
+      signal: AbortSignal.any([request.signal, AbortSignal.timeout(12000)]),
+    }).then(points => {
+      if (!request.signal.aborted) setCatalog({ status: "ready", points });
+    }).catch(error => {
+      if (!request.signal.aborted)
+        setCatalog(current => ({ status: "error", points: current.points, error: describe(error) }));
+    });
+    return () => request.abort();
+  }, [foreground, catalogAttempt]);
   useEffect(() => {
     if (!foreground) {
       setFleet(f => ({ ...f, readAt: 0 }));
@@ -208,6 +231,18 @@ function Dashboard() {
     snapshot = execution?.snapshot;
   const fresh = foreground && !!fleet.readAt && clock - fleet.readAt < 5000 && !pollError;
   const pending = fleet.orders.filter((o) => o.status === "PENDING");
+  const pointsById = useMemo(() => new Map(catalog.points.map(point => [point.id, point])), [catalog.points]);
+  const orderDestination = (id: string) => pointsById.get(id)?.name ?? id;
+  const chosenPoint = pointsById.get(pointId);
+  const station = fleet.drones.find(d => d.station_id === "station-01");
+  const missionPointId = execution?.delivery_point_id
+    ?? fleet.orders.find(o => o.id === mission?.order_id)?.delivery_point_id;
+  const missionPoint = execution?.config?.delivery
+    ?? (missionPointId ? pointsById.get(missionPointId) : undefined);
+  const previewDistance = chosenPoint && station ? distanceM(
+    { lat: Number(station.latitude), lon: Number(station.longitude), altitudeM: 0 },
+    { lat: chosenPoint.latitude, lon: chosenPoint.longitude, altitudeM: 0 },
+  ) : null;
   const effectiveOrder = pending.some((o) => o.id === orderId)
     ? orderId
     : (pending[0]?.id ?? "");
@@ -244,14 +279,15 @@ function Dashboard() {
   }
   function create(e: FormEvent) {
     e.preventDefault();
+    if (catalog.status !== "ready" || !chosenPoint) return;
     void action(async () => {
       const o = await post<Order>("/api/orders", {
-        deliveryPointId: "point-a",
+        deliveryPointId: chosenPoint.id,
         weightKg: Number(weight),
       });
       if (alive.current) {
         setOrderId(o.id);
-        setNotice("Đã tạo Order " + o.id);
+        setNotice("Đã tạo Order " + o.id + " · " + orderDestination(o.delivery_point_id));
       }
     });
   }
@@ -407,10 +443,23 @@ function Dashboard() {
           <form onSubmit={create}>
             <label>
               Điểm giao
-              <select disabled>
-                <option>point-a</option>
+              <select required value={chosenPoint?.id ?? ""}
+                disabled={catalog.status !== "ready" || !catalog.points.length}
+                onChange={e => setPointId(e.target.value)}>
+                <option value="">Chọn điểm giao</option>
+                {catalog.points.map(point => <option key={point.id} value={point.id}>{point.name}</option>)}
               </select>
             </label>
+            {catalog.status === "loading" && <p className="muted" role="status">Đang tải điểm giao…</p>}
+            {catalog.status === "error" && <>
+              <p className="muted" role="alert">Không tải được điểm giao. {catalog.error}</p>
+              <button type="button" onClick={() => setCatalogAttempt(attempt => attempt + 1)}>Tải lại điểm giao</button>
+            </>}
+            {catalog.status === "ready" && !catalog.points.length && <p className="muted">Chưa có điểm giao.</p>}
+            {chosenPoint && <p className="muted">
+              {chosenPoint.latitude.toFixed(4)}, {chosenPoint.longitude.toFixed(4)}
+              {previewDistance !== null && <> · {Math.round(previewDistance)} m từ Station-01</>}
+            </p>}
             <label>
               Khối lượng (kg)
               <input
@@ -423,10 +472,18 @@ function Dashboard() {
                 onChange={(e) => setWeight(e.target.value)}
               />
             </label>
-            <button disabled={locked} type="submit">
+            <button disabled={locked || catalog.status !== "ready" || !chosenPoint} type="submit">
               Tạo đơn hàng
             </button>
           </form>
+          <details>
+            <summary>Danh sách Order ({fleet.orders.length})</summary>
+            {fleet.orders.length > 0 ? <ul>
+              {fleet.orders.map(order => <li key={order.id}>
+                {order.id} · {orderDestination(order.delivery_point_id)} · {order.weight_kg} kg · {order.status}
+              </li>)}
+            </ul> : <p className="muted">Chưa có Order.</p>}
+          </details>
           <div className="section-title">2 · PHÂN CÔNG</div>
           <label>
             Đơn đang chờ
@@ -440,7 +497,7 @@ function Dashboard() {
               )}
               {pending.map((o) => (
                 <option key={o.id} value={o.id}>
-                  {o.id} · {o.weight_kg} kg
+                  {o.id} · {orderDestination(o.delivery_point_id)} · {o.weight_kg} kg
                 </option>
               ))}
             </select>
@@ -450,6 +507,7 @@ function Dashboard() {
           </button>
           <div className="section-title">3 · ĐIỀU KHIỂN MISSION</div>
           <div className="mission-id">{mission?.id ?? "Chưa có Mission"}</div>
+          {missionPointId && <p className="muted">Điểm giao Mission · {orderDestination(missionPointId)}</p>}
           <div className="mission-actions">
             {(
               [
@@ -508,6 +566,9 @@ function Dashboard() {
               executions={fleet.executions}
               dockedIds={dockedIds}
               selected={selected}
+              deliveryPoints={catalog.points}
+              station={station}
+              selectedDestination={missionPointId ?? chosenPoint?.id}
               onError={setMapError}
             />
             {mapError && <div className="error-overlay">{mapError}</div>}
@@ -521,6 +582,12 @@ function Dashboard() {
             {Object.entries({
               Mission: execution?.mission_id,
               Order: execution?.order_id,
+              "Điểm giao": missionPointId ? orderDestination(missionPointId) : undefined,
+              "Tọa độ giao": missionPoint && (
+                "lat" in missionPoint
+                  ? [missionPoint.lat, missionPoint.lon]
+                  : [missionPoint.latitude, missionPoint.longitude]
+              ).map(value => value.toFixed(4)).join(", "),
               "Mission status": execution?.mission_status,
               "Order status": execution?.order_status,
               "Drone status": drone?.status,

@@ -7,6 +7,7 @@ const steps=[
  {name:'seeds/002_runtime_demo.sql',freshOnly:true},
  {name:'migrations/004_station_charging.sql'},
  {name:'seeds/003_charging_demo.sql',freshOnly:true},
+ {name:'seeds/004_delivery_points.sql'},
 ];
 (async()=>{const db=await pool.connect();try{
  await assertTestDb(db);await db.query('BEGIN');await db.query('SELECT pg_advisory_xact_lock(730031)');

@@ -1,4 +1,5 @@
 export type Point={lat:number;lon:number;altitudeM:number};
+export type DeliveryPoint={id:string;name:string;latitude:number;longitude:number};
 export type Snapshot={droneId:string;missionId:string;orderId:string;position:Point;flightState:string;batteryPct:number;speedMps:number;simTimeSec:number;distanceTravelledM:number;cargoOnBoard:boolean;events:string[]};
 export type Config={home:Point;delivery:Point;waypoints:{id:string;position:Point}[]};
 export type RuntimeKind='SOFTWARE'|'HARDWARE';
@@ -6,7 +7,7 @@ export type Drone={id:string;status:string;battery_pct:number|string;max_payload
 export type Incident={id:string;drone_id:string;mission_id:string|null;incident_type:string;severity:string};
 export type Order={id:string;delivery_point_id:string;weight_kg:number|string;status:string};
 export type Mission={id:string;drone_id:string;order_id:string;status:string};
-export type Execution={mission_id:string;drone_id:string;order_id:string;mission_status:string;order_status:string;drone_status:string;revision:number;execution_status:string|null;fault_code:string|null;config:Config|null;snapshot:Snapshot|null};
+export type Execution={mission_id:string;drone_id:string;order_id:string;delivery_point_id?:string;mission_status:string;order_status:string;drone_status:string;revision:number;execution_status:string|null;fault_code:string|null;config:Config|null;snapshot:Snapshot|null};
 export type Device={status:string;brokerReady:boolean;hardwareFault:string|null;missionId:string|null;openedForHandover:boolean;telemetry:{schemaVersion:number;deviceMode:string;imuReady:boolean;batterySimPct:number;cargoLock:string;motorPwm:number[];seq:number}|null};
 export type Command='START'|'PAUSE'|'RESUME'|'RETURN_HOME'|'UNLOCK'|'LOCK'|'CONFIRM_HANDOVER';
 export const active=(m:Mission)=>['READY','IN_PROGRESS','PAUSED','RETURNING','INTERRUPTED'].includes(m.status);

@@ -13,23 +13,34 @@ import {
   Entity,
 } from "cesium";
 
-import type { Drone, Execution, Point } from "./mission-client";
+import type { DeliveryPoint, Drone, Execution, Point } from "./mission-client";
 
 type Props = {
   drones: Drone[];
   executions: Execution[];
   selected: string;
   dockedIds: string[];
+  deliveryPoints: DeliveryPoint[];
+  station?: Pick<Drone, "latitude" | "longitude">;
+  selectedDestination?: string;
   onError: (s: string) => void;
 };
 
 const at = (p: Point) => Cartesian3.fromDegrees(p.lon, p.lat, p.altitudeM);
+const droneColors: Record<string, Color> = {
+  "uav-01": Color.YELLOW,
+  "uav-02": Color.CYAN,
+  "uav-03": Color.LIME,
+};
 
 export default function MissionMap({
   drones,
   executions,
   selected,
   dockedIds,
+  deliveryPoints,
+  station,
+  selectedDestination,
   onError,
 }: Props) {
   const container = useRef<HTMLDivElement>(null);
@@ -41,6 +52,8 @@ export default function MissionMap({
   });
 
   const markers = useRef<Map<string, Entity>>(new Map());
+  const catalogMarkers = useRef<Set<string>>(new Set());
+  const stationCentered = useRef(false);
 
   refs.current = {
     drones,
@@ -75,7 +88,7 @@ export default function MissionMap({
 
   // Tuyen bay hien thi
   function getDisplayRoute(id: string) {
-    if (isParked(id)) {
+    if (isParked(id) && id !== selected) {
       return [];
     }
 
@@ -118,9 +131,6 @@ export default function MissionMap({
 
       viewer.current = v;
 
-      v.camera.setView({
-        destination: Cartesian3.fromDegrees(105.8542, 21.0285, 1900),
-      });
 
     } catch (e) {
       err.current(e instanceof Error ? e.message : String(e));
@@ -139,8 +149,49 @@ export default function MissionMap({
 
       viewer.current = null;
       markers.current.clear();
+      catalogMarkers.current.clear();
+      stationCentered.current = false;
     };
   }, []);
+
+  useEffect(() => {
+    const v = viewer.current;
+    if (!v) return;
+    if (station) {
+      const lon = Number(station.longitude), lat = Number(station.latitude);
+      const marker = v.entities.getById("station-marker") ?? v.entities.add({
+        id: "station-marker",
+        point: { color: Color.WHITE, pixelSize: 11 },
+        label: { text: "Station-01", showBackground: true, pixelOffset: new Cartesian2(0, 18) },
+      });
+      marker.position = new ConstantPositionProperty(Cartesian3.fromDegrees(lon, lat));
+      if (!stationCentered.current) {
+        v.camera.setView({ destination: Cartesian3.fromDegrees(lon, lat, 1900) });
+        stationCentered.current = true;
+      }
+    }
+    const ids = new Set(deliveryPoints.map(point => "catalog-" + point.id));
+    for (const id of catalogMarkers.current) {
+      if (!ids.has(id)) v.entities.removeById(id);
+    }
+    for (const point of deliveryPoints) {
+      const id = "catalog-" + point.id;
+      const highlighted = selectedDestination === point.id;
+      const marker = v.entities.getById(id) ?? v.entities.add({
+        id,
+        point: { outlineColor: Color.WHITE, outlineWidth: 2 },
+        label: { showBackground: true, font: "13px sans-serif", pixelOffset: new Cartesian2(0, -16) },
+      });
+      marker.position = new ConstantPositionProperty(Cartesian3.fromDegrees(point.longitude, point.latitude));
+      if (marker.point) {
+        marker.point.color = new ConstantProperty(highlighted ? Color.ORANGE : Color.ROYALBLUE);
+        marker.point.pixelSize = new ConstantProperty(highlighted ? 15 : 9);
+      }
+      if (marker.label) marker.label.text = new ConstantProperty(point.name);
+    }
+    catalogMarkers.current = ids;
+    v.scene.requestRender();
+  }, [deliveryPoints, station, selectedDestination]);
 
   // Dong bo marker khi Backend cap nhat
   useEffect(() => {
@@ -148,12 +199,12 @@ export default function MissionMap({
     if (!v) return;
     for (const id of markers.current.keys()) {
       if (drones.some(d => d.id === id && d.runtime_kind)) continue;
-      for (const suffix of ["", "-route", "-home", "-delivery"]) v.entities.removeById(id + suffix);
+      for (const suffix of ["", "-route", "-delivery"]) v.entities.removeById(id + suffix);
       markers.current.delete(id);
     }
-    for (const [index, { id, runtime_kind }] of drones.entries()) {
+    for (const { id, runtime_kind } of drones) {
       if (!runtime_kind || markers.current.has(id)) continue;
-      const color = runtime_kind === "HARDWARE" ? Color.YELLOW : index === 1 ? Color.CYAN : Color.LIME;
+      const color = droneColors[id] ?? Color.WHITE;
 
       // Marker UAV
       const marker = v.entities.add({
@@ -194,24 +245,15 @@ export default function MissionMap({
         },
       });
 
-      // Tram xuat phat va diem giao hang
-      for (const key of ["home", "delivery"] as const) {
-        v.entities.add({
-          id: id + "-" + key,
-          show: false,
-
-          point: {
-            pixelSize: 9,
-            color: key === "home" ? Color.LIME : Color.ORANGE,
-          },
-
-          label: {
-            text: id + " " + key,
-            font: "11px sans-serif",
-            showBackground: true,
-          },
-        });
-      }
+      v.entities.add({
+        id: id + "-delivery",
+        show: false,
+        point: { pixelSize: 9, color },
+        label: {
+          text: id.toUpperCase(), font: "11px sans-serif", showBackground: true,
+          pixelOffset: new Cartesian2(0, 16),
+        },
+      });
     }
     for (const [id, marker] of markers.current) {
       const execution = findExecution(id);
@@ -242,21 +284,14 @@ export default function MissionMap({
 
       if (route) {
         const positions = getDisplayRoute(id);
-        route.show = marker.show && !parked && positions.length >= 2;
+        route.show = positions.length >= 2;
         if (route.polyline) route.polyline.positions = new ConstantProperty(positions);
-      }
-
-      const home = viewer.current?.entities.getById(id + "-home");
-
-      if (home) {
-        home.show = !!execution?.config?.home;
-        if (execution?.config?.home) home.position = new ConstantPositionProperty(at(execution.config.home));
       }
 
       const delivery = viewer.current?.entities.getById(id + "-delivery");
 
       if (delivery) {
-        delivery.show = marker.show && !parked && !!execution?.config?.delivery;
+        delivery.show = (!parked || id === selected) && !!execution?.config?.delivery;
         if (execution?.config?.delivery) delivery.position = new ConstantPositionProperty(at(execution.config.delivery));
       }
     }

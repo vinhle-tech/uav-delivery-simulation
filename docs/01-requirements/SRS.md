@@ -81,6 +81,8 @@ loại bỏ chức năng trên nền tảng khác.
 
 ### FR-03 - Tạo và kiểm tra đơn hàng
 
+Đơn hàng chọn đúng một điểm từ danh mục Point A–E của Station-01. Web, Desktop và Android dùng cùng danh mục đọc từ Backend và hiển thị điểm đã chọn khi tạo đơn, phân công và theo dõi Mission. Một Mission vận chuyển một Order rồi trở về Station-01. Sau START, bản đồ hiển thị tuyến đã lưu theo Mission.
+
 **Mục tiêu:**
 Cho phép nhân viên tạo một đơn hàng mới
 để vận chuyển bằng UAV.

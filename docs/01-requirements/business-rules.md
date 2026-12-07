@@ -19,6 +19,8 @@
 | BR-15 | UAV-01 chỉ tăng mức sạc từ ADC v2 an toàn, cùng boot, seq mới và có bằng chứng về trạm | STALE, mất broker, reboot hoặc interlock chuyển phiên INTERRUPTED; UAV ở EMERGENCY để xác minh lại |
 | BR-16 | Admin xác nhận vị trí trạm trước khi đưa UAV-03 từ MAINTENANCE vào Software Runtime | Ghi audit, giữ pin và lịch sử. UAV chưa được kích hoạt bị từ chối phân công. |
 | BR-17 | Backend đánh giá độ mới của telemetry hợp lệ UAV-01 theo thời gian thực, với ngưỡng STALE 8.000 ms | Giữ kiểm tra boot và seq. Mẫu cũ hoặc trùng không gia hạn trạng thái ONLINE. Khi mất interlock, thực hiện Failsafe phần cứng. |
+| BR-18 | Mỗi Order chọn đúng một điểm có trong danh mục Point A–E của Station-01. Điểm giao được cố định khi tạo Order. | Từ chối điểm thiếu hoặc không hợp lệ; giữ điểm giao của đơn khi phân công. |
+| BR-19 | Mỗi Mission mang một Order, lưu tuyến khi START và quay về Station-01. Các UAV chạy độc lập theo Mission. | Giữ cấu hình tuyến của execution khi reload hoặc xem lịch sử. Mỗi Mission chỉ có một Delivery Confirmation. |
 
 ## Việc nhóm phải tự chốt
 
