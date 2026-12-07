@@ -69,3 +69,15 @@ Manifest fixture đề xuất gồm run ID, cluster, DB name, OID, owner, script
 - Phê duyệt bản vá hẹp Engine.IO/adapter/ws và quyết định override client nếu upstream chưa có bản phù hợp. Chạy audit lại các lockfile, kiểm tra cây resolve và toàn bộ kiểm thử auth/realtime/phân nền tảng đã liệt kê trước khi kết luận advisory đã xử lý.
 - Duyệt diff format Auth tách riêng nếu cần checkpoint. Duyệt bản đóng gói/signed artifact và checksum trên Web, Windows, Android sau khi xác minh runtime. MP-13 chỉ được đánh dấu PASS khi có bằng chứng Hardware đa nền tảng riêng.
 - Nếu tiếp tục dọn hai thư mục build, cần tài khoản có quyền xóa đúng hai đích đã duyệt. Tác vụ security review giữ nguyên ACL, backup, firmware, dependency, Database và mã nghiệp vụ.
+
+## 6. Trạng thái Security Hardening A ngày 07/12/2026
+
+Checkpoint cleanup `b56cf469e4a0ec5d155f694e8a7565390270fc17` đã được lưu cục bộ. Người dùng chấp nhận tạm giữ hai thư mục build chịu giới hạn quyền Windows. Tách credential PostgreSQL đang **BLOCKED trước rotate**. Backend và experiment dùng chung `postgres`, là superuser đăng nhập duy nhất và owner của 36 database. Đã xác nhận một profile pgAdmin local trỏ cùng role. Cần chốt các consumer và chuẩn bị phiên nhập bí mật tương tác. Kết nối PostgreSQL bằng credential hiện tại và kiểm tra chỉ đọc Phase 3/MP-13 đạt. Chưa thực hiện rotate PostgreSQL hoặc MQTT. [Biên bản PostgreSQL và phương án khôi phục](security-hardening-postgresql.md)
+
+Người dùng chưa đồng ý đổi mật khẩu `postgres` hoặc cập nhật pgAdmin4 cùng đợt. Đã chuẩn bị phương án role runtime `uav_app` chỉ cho Phase 3, có ma trận GRANT theo cột, tách migrator/fixture và giới hạn kết nối qua HBA do PUBLIC đang cấp CONNECT. Chưa tạo role, cấp quyền, đổi HBA hay cập nhật local env. MP-13 và các DB bằng chứng giữ cấu hình hiện hành. Mật khẩu superuser cũ từng trùng MQTT vẫn là rủi ro riêng. Tách role ứng dụng và rotate MQTT từng vai trò không thu hồi credential PostgreSQL cũ. Security Hardening A vẫn **BLOCKED**. [Thiết kế, kịch bản kiểm thử và rollback](security-hardening-postgresql.md#7-phương-án-thay-thế-đã-audit-chưa-triển-khai)
+
+### Kết quả rollout role runtime đã phê duyệt
+
+**PostgreSQL runtime least privilege: PASS.** Backend fixture chạy và kiểm thử thực tế bằng `uav_app`. Sau khi test đạt, local Backend được chuyển sang role này và kết nối đọc Phase 3 thành công qua IPv4/IPv6. HBA chỉ còn allow TCP loopback tới Phase 3 cho `uav_app`. Fixture kiểm thử đã được giữ và đóng quyền truy cập runtime. Tổng 37 database gồm đủ 36 database ban đầu.
+
+**PostgreSQL superuser credential rotation: NOT RUN.** Mật khẩu `postgres` cũ từng trùng MQTT và vẫn là rủi ro phát hành. Chưa rotate MQTT, build firmware hoặc thay dependency. [Bằng chứng triển khai, kiểm thử và rollback](security-hardening-postgresql.md#8-triển-khai-role-runtime-đã-được-phê-duyệt)
