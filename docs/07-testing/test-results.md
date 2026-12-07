@@ -56,6 +56,16 @@ Biên bản chi tiết có Mission ID, phạm vi database, hồi quy, thời lư
 
 Các phép thử Android dùng lại database Mobile cô lập và giữ MQTT tắt. [Biên bản Android và số đo](../02-architecture/android-mobile.md#điện-thoại-android-thật-ngày-2026-12-02).
 
+### Multi-platform SIT ngày 2026-12-02
+
+| Ca | Kết quả ghi nhận |
+|---|---|
+| MP-01–MP-12 | PASS trên Web, Desktop đóng gói và Android thật đồng thời. Software Mission `mis-cb8e5710` giao thành công với một xác nhận. Lock, replay, charging và restart đạt. |
+| MP-13 | FAIL, tạm hoãn kiểm thử lại. Xác thực fixture đạt, Hardware readiness và dock từng đạt ở boot của lượt trước. Web và Android cùng thấy Order `ord-793db211` ở `PENDING`. Trong lượt mới nhất, Wokwi Simulation API đóng WebSocket với mã 1006 sau 41,6 giây. RPC hết hạn sau 65,0 giây. UAV-01 OFFLINE, chưa có telemetry hoặc Mission. Hai lượt kiểm thử Hardware theo cặp chưa chạy. |
+| MP-14–MP-15 | PASS trong phạm vi đã đo. Hai Incident `BACKEND_RESTART` được giữ có chủ đích trong fixture. Inspect không báo sai lệch mới. |
+
+[Biên bản và số liệu từng ca](multi-platform-system-integration.md).
+
 ## 3. Ví dụ cách ghi (đừng đánh PASS theo ví dụ)
 
 | TC ID     | Expected                 | Actual (người kiểm thử tự điền)    | Status |

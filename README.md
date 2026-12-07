@@ -60,3 +60,7 @@ Electron dùng chung giao diện React và kết nối tới Backend Phase 3 đa
 ## 8. Android Mobile
 
 Capacitor dùng chung React Client với Web và Desktop. APK debug đã build và chạy trên Xiaomi Android 14 qua ADB reverse. Trên database cô lập, hai UAV Software Runtime đã giao hàng và quay về, với một xác nhận cho mỗi Mission. Chạy `npm.cmd --prefix apps/mobile run apk:debug` để tạo APK khi có Android SDK Platform 37. [Hướng dẫn Android, Backend URL, ADB và kết quả kiểm thử](docs/02-architecture/android-mobile.md).
+
+## 9. Kiểm thử tích hợp đa nền tảng
+
+Web, Desktop và Android thật đã cùng chạy các ca Software MP-01 đến MP-12. Ba client hội tụ về cùng Mission, phiên sạc và trạng thái sau Backend restart. Xác thực fixture MP-13 đã đạt, và một lượt trước đã xác minh Hardware readiness và dock theo boot. Lượt mới nhất dừng khi WebSocket của Wokwi Simulation API đóng với mã 1006 trong bước khởi động. Bài thử Mission Hardware đa nền tảng chưa hoàn thành. MP-13 ghi FAIL và tạm hoãn kiểm thử lại, ma trận giữ 14/15 PASS. [Ma trận MP-01–MP-15 và bằng chứng](docs/07-testing/multi-platform-system-integration.md).
