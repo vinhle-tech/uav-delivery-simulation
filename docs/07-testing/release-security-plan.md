@@ -81,3 +81,19 @@ Người dùng chưa đồng ý đổi mật khẩu `postgres` hoặc cập nh�
 **PostgreSQL runtime least privilege: PASS.** Backend fixture chạy và kiểm thử thực tế bằng `uav_app`. Sau khi test đạt, local Backend được chuyển sang role này và kết nối đọc Phase 3 thành công qua IPv4/IPv6. HBA chỉ còn allow TCP loopback tới Phase 3 cho `uav_app`. Fixture kiểm thử đã được giữ và đóng quyền truy cập runtime. Tổng 37 database gồm đủ 36 database ban đầu.
 
 **PostgreSQL superuser credential rotation: NOT RUN.** Mật khẩu `postgres` cũ từng trùng MQTT và vẫn là rủi ro phát hành. Chưa rotate MQTT, build firmware hoặc thay dependency. [Bằng chứng triển khai, kiểm thử và rollback](security-hardening-postgresql.md#8-triển-khai-role-runtime-đã-được-phê-duyệt)
+
+## 7. Security Hardening B
+
+Checkpoint Hardening A là `e9b31024f7982b25c4854e9a3c4fd04c928fa8d0`. Preflight MQTT xác minh TLS, hiện trạng 37 database và backup hai cấu hình cục bộ trên D. Lần đầu dừng trước MQTT CONNECT vì giá trị nhập qua DPAPI trùng mật khẩu PostgreSQL của `uav_app`. Các artifact cũ vẫn chứa credential đã dùng chung với `postgres`; giữ riêng và không đưa vào gói phát hành. [Biên bản Hardening B](security-hardening-mqtt.md)
+
+### Kết quả sau đổi mật khẩu Backend, trước khi bổ sung ACL
+
+**MQTT Backend authentication PASS, ACL FAIL.** Giá trị nhập lại độc lập với các mật khẩu hiện tại. Broker chấp nhận CONNECT mới qua TLS 1.3 và từ chối mật khẩu Backend cũ. Bốn quyền cần thiết đạt, nhưng broker cũng cho Backend publish/subscribe ngoài phạm vi, có bằng chứng giao nhận marker trên topic ngoài hợp đồng. Chưa cutover `.env`, giữ file CLIXML mã hóa và chưa chuyển sang ESP32. Tài khoản superuser PostgreSQL cũ vẫn chưa rotate. [Bằng chứng SUBACK, PUBACK và bản tin nhận được](security-hardening-mqtt.md#5-kết-quả-xác-minh-sau-khi-đổi-mật-khẩu-backend-trên-emqx)
+
+### Kết quả kiểm tra lại sau khi bổ sung ACL
+
+**MQTT Backend rotation và ACL: PASS.** Backend và ESP32 đều đạt 10/10 ca ACL. Hai phép subscribe wildcard bị từ chối với `0x87`. MQTT 3.1.1/QoS 0 đạt cả bốn topic. Backend đã kết nối lại qua TLS 1.3 với `experiments/mqtt-spike/.env` đã cập nhật. File được Git bỏ qua, các probe đã đóng và file CLIXML trung gian của Backend đã được xóa. Bước tiếp theo là rotate riêng ESP32, xác minh lại quyền rồi build firmware trong lượt được cấp quyền. Credential superuser PostgreSQL cũ vẫn chờ xử lý riêng. [Bằng chứng kiểm tra lại](security-hardening-mqtt.md#6-kết-quả-kiểm-tra-lại-acl-và-xác-minh-cấu-hình-backend)
+
+### Kết quả sau khi đổi mật khẩu ESP32
+
+**Hardening B hoàn tất với ngoại lệ được người dùng chấp nhận cho đồ án nội bộ.** MQTT Authentication và ACL của Backend và ESP32 **PASS**, firmware build **PASS**, kiểm tra credential trong BIN/ELF **FAIL WITH ACCEPTED RISK**, firmware runtime **NOT RUN**. Mật khẩu ESP32 cũ bị broker từ chối. Backend và ESP32 đạt 10/10 ACL và bốn luồng MQTT 3.1.1/QoS 0 nhận đúng bản tin thử. Giữ mật khẩu, ACL và bản build hiện tại. BIN/ELF chứa credential thật chỉ được giữ cục bộ và phải loại khỏi gói nộp bài. Checkpoint chỉ gồm tài liệu. PostgreSQL superuser credential rotation vẫn **NOT RUN**. Multi-platform SIT giữ 14/15 PASS, MP-13 FAIL và tạm hoãn. [Bằng chứng build và kiểm tra artifact](security-hardening-mqtt.md#7-xác-minh-credential-esp32-sau-khi-đổi-và-kiểm-tra-firmware)
