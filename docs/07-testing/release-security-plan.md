@@ -1,0 +1,71 @@
+# Kế hoạch bảo mật trước phát hành
+
+Ngày 07/12/2026, giờ Việt Nam. Đánh giá chỉ đọc trên nhánh `feature/phase3`. Mục tiêu là tách credential, xử lý advisory Socket.IO và hoàn thiện kiểm thử phát hành. Multi-platform SIT vẫn 14/15 PASS. [Biên bản cleanup](repository-cleanup.md)
+
+## 1. Credential và phạm vi ảnh hưởng
+
+| Nguồn | Vai trò và bằng chứng | Mức ưu tiên |
+|---|---|---|
+| `apps/server/.env` và `experiments/database-api/.env` | Hai cấu hình PostgreSQL cục bộ dùng cùng PGUSER và cùng PGPASSWORD. Rotate role này ảnh hưởng cả Backend lẫn experiment. Kiểm tra các tác vụ maintenance, migration và fixture kế thừa biến kết nối trước khi thực hiện. | P0 |
+| `experiments/mqtt-spike/.env` | Backend hardware transport đọc cấu hình này để kết nối EMQX qua MQTT TLS. Các probe của experiment cũng dùng cấu hình đó. | P0 |
+| `experiments/embedded-wokwi/synchronized-uav/mqtt_config.h` | Tài khoản MQTT UAV khác username Backend. Phép đối chiếu cho thấy mật khẩu của hai tài khoản MQTT trùng nhau và trùng với mật khẩu PostgreSQL ở trên. | P0 |
+| `.pio/build/esp32doit-devkit-v1/firmware.bin`, `firmware.elf` dưới firmware chính thức | Cả hai có chuỗi khớp mật khẩu trong header. `wokwi.toml` trỏ tới hai artifact này. Các artifact đang ignored, có thể bị lộ khi gửi hoặc chia sẻ ngoài Git. Kiểm kê người nhận và phiên Wokwi trước đây theo bằng chứng hiện có, không suy đoán mức độ phát tán. | P0 |
+| `apps/server/.env` phần JWT, biến xác thực Wokwi, biến E2E và session fixture | JWT không trùng các credential phát hiện dùng lại theo phép so sánh cục bộ. Wokwi token là quyền riêng. E2E đọc biến môi trường. Rotate hoặc thu hồi riêng nếu phát hiện bằng chứng phơi lộ. | P1 có điều kiện |
+| `apps/client/test-results/`, `playwright-report/`, `.local-backups/` | Log, trace và archive có thể chứa dữ liệu xác thực, session hoặc thông tin tài khoản. Giữ ACL, hạn chế chia sẻ, rà từng artifact trước khi xuất. Audit lịch sử trước đó không thấy khớp ở 429 blob text reachable và 321 file text tracked trong phạm vi đã dò. Giới hạn gồm dữ liệu cũ đã đổi, artifact binary và nội dung ngoài refs. | P1 |
+
+### Thứ tự đề xuất và phương án quay lui
+
+1. Ghi manifest của môi trường, role và cấu hình phụ thuộc. Dừng chia sẻ firmware hiện hành; xác định lại những bản đã từng được gửi tới Wokwi hoặc bên nhận khác. Chuẩn bị đường kiểm tra Backend bằng Software Runtime khi hardware ngắt.
+2. Tách PostgreSQL khỏi MQTT trước. Dùng credential PostgreSQL mới riêng, ưu tiên role được phân quyền tối thiểu phù hợp với Backend và role riêng cho experiment nếu triển khai cho phép. Cập nhật các cấu hình liên quan trong cửa sổ đã duyệt. Kiểm tra kết nối tới đúng DB, app Auth/REST, migration guard và fixture guard. Nếu lỗi, quay lại cấu hình/schema tương thích qua role an toàn đã chuẩn bị. Tránh tái kích hoạt credential dùng chung đã nghi phơi lộ.
+3. Tạo credential MQTT riêng cho từng vai trò Backend, UAV và probe nếu cần. Giữ quyền ACL đã nghiệm thu theo đúng topic. Kiểm tra MQTT TLS và các quyền allow/deny bằng namespace thử nghiệm, rồi chuyển Backend và firmware có phối hợp. Giữ namespace sản phẩm, telemetry, ACK, heartbeat, STALE và Failsafe.
+4. Build firmware thay thế với tài khoản thử có quyền tối thiểu. Kiểm tra hash, Artifact/Git ignore, broker TLS, telemetry v2, ACK, heartbeat và preflight trong đúng một phiên được duyệt. Artifact cũ chỉ xử lý sau khi artifact mới đã kiểm chứng. Rollback bằng phiên bản code cũ được build lại với credential còn an toàn. Nếu không có đường hardware an toàn, quay về Software Runtime cho demo thay vì dùng lại binary cũ.
+5. Gói phát hành nên mang source và cấu hình mẫu hoặc artifact dùng profile demo riêng có ACL giới hạn và tuổi thọ ngắn. Bản BIN/ELF build theo môi trường cá nhân giữ nội bộ. Không gắn giá trị thật vào docs, Git, manifest phát hành, log hoặc artifact định chia sẻ.
+
+Cần người dùng phê duyệt cửa sổ thay đổi PostgreSQL/EMQX, tài khoản/role và áp dụng credential mới, build và gửi artifact thay thế nếu cần. Lượt cleanup chưa rotate, upload hoặc chỉnh ACL.
+
+## 2. Dependency advisory
+
+Đã đọc cả bảy lockfile và đối chiếu phiên bản đang cài với phiên bản resolve. `apps/server` và `experiments/database-api` cùng có chuỗi bên dưới. `apps/client` có nhánh client. Lockfile Desktop, Mobile và simulation-core không chứa các package này. `experiments/mqtt-spike` có `mqtt → ws 8.23.0` đã đạt mốc vá của advisory ws. Kết quả audit trước đó trên bộ lockfile này là 5 mục High mỗi Server/experiment database-api và 3 mục High ở Client. Các mục được quy theo package bị ảnh hưởng, có chung advisory gốc. Wrapper đóng gói shared renderer nên vẫn phụ thuộc kết quả xử lý Client.
+
+| Package | Đang cài và quan hệ | Advisory, dải ảnh hưởng và mốc vá |
+|---|---|---|
+| `engine.io` | 6.6.12, gián tiếp qua Socket.IO Server 4.8.4 | GHSA-c8pq-854x-25q2 / CVE-2026-144306, <6.6.13; phiên bản vá 6.6.13. Còn dùng ws thuộc dải lỗi ở lockfile hiện tại. |
+| `ws` | 8.21.3 ở Server, Client, database-api. Cha gồm engine.io, engine.io-client, socket.io-adapter và mqtt tùy lockfile | GHSA-37g9-w4hg-h9qr / CVE-2026-140009, nhánh 8.x là >=8.0.0 <8.23.0; mốc vá 8.23.0. Registry có 8.23.1. |
+| `engine.io-client` | 6.6.8, gián tiếp qua socket.io-client 4.8.4 | Ảnh hưởng tái suy dẫn qua ws. Metadata 6.6.8 vẫn yêu cầu `ws ~8.21.0`; chưa có bản client mới hơn ở thời điểm tra. |
+| `socket.io-adapter` | 2.5.8, gián tiếp qua socket.io 4.8.4 | Ảnh hưởng qua ws. Registry có 2.5.9 dùng `ws ^8.23.0`, nằm trong range của Socket.IO. |
+| `socket.io-client`, `socket.io` | 4.8.4, phụ thuộc trực tiếp ở các app/experiment tương ứng | Giữ phiên bản 4.8.4 cho bản vá hẹp. Kiểm chứng toàn bộ nhánh transitive thực tế, gồm cả dependency được copy/bundle vào Desktop và Mobile. |
+
+Cả hai advisory mô tả rủi ro từ chối dịch vụ do cạn bộ nhớ khi peer mạng tiếp cận được đường transport có phiên bản ảnh hưởng. Với Engine.IO, Backend liên quan trực tiếp khi phục vụ transport đó. Với ws, đánh giá riêng WebSocket peer của các đường Node/server, CLI/test và backend origin mà wrapper sử dụng. Trình duyệt/WebView dùng WebSocket native theo build và runtime, cần xác minh bundle thay vì đồng nhất dependency tồn tại trong lockfile với khả năng ảnh hưởng renderer. Backend nghe trên loopback giảm khả năng tiếp cận từ xa. Port forward, proxy và bản demo dùng mạng dùng chung làm thay đổi điều kiện tiếp cận. [Engine.IO advisory API](https://api.github.com/advisories/GHSA-c8pq-854x-25q2) · [ws advisory](https://github.com/websockets/ws/security/advisories/GHSA-37g9-w4hg-h9qr)
+
+### Bản vá nhỏ nhất để trình duyệt
+
+- Giữ Socket.IO server/client 4.8.4. Resolve Engine.IO **6.6.13** và adapter **2.5.9** ở Server và database-api, cùng nhánh ws **tối thiểu 8.23.0**. Range hiện tại của Socket.IO chấp nhận hai phiên bản này.
+- `engine.io-client@6.6.8` khai báo `ws ~8.21.0`, nên cập nhật lockfile đơn thuần chưa thể loại mọi bản ws 8.21.3. Ưu tiên bản upstream cập nhật range khi có. Nếu cần phát hành sớm, trình duyệt riêng một override có phạm vi dưới `engine.io-client` ở các package bị ảnh hưởng, rồi xác minh cây resolve và npm audit. Đây là cập nhật ngoài range do package cha khai báo, cần test tương thích trước khi phát hành. Không áp override chung cho toàn repo theo mặc định.
+- Metadata Engine.IO/Socket.IO/ws đều chấp nhận Node thấp hơn Node 24.16 đang dùng. Đây là kiểm tra engine range, chưa xác nhận hành vi transport. Kiểm tra REST/Socket auth, handshake và fallback, reconnect, refresh/revoke, Web Chromium, Desktop Electron và Capacitor Android (background/foreground), cộng Socket.IO test của database-api. Sau duyệt, kiểm MQTT TLS và phạm vi ACL nếu cây resolve của MQTT thay đổi do dedupe. Không dùng audit fix hoặc nâng major tự động.
+
+## 3. Authentication chưa commit
+
+Chỉ `apps/server/src/routes/auth.routes.js` có diff trong nhóm Auth. So sánh HEAD với working tree bằng TypeScript AST cho cây cú pháp giống nhau, bỏ qua định dạng, dấu nháy và dấu phân nhóm cú pháp tương đương. Diff hiện tại chỉ định dạng. Không có bằng chứng xác định tác giả hoặc lý do chỉnh format.
+
+Giới hạn 30 lượt/phút mỗi tiến trình, tối đa hai đăng nhập đồng thời, `Retry-After`, giải phóng slot trong `finally` và `Cache-Control: no-store` đã có ở HEAD. Diff không đổi role, JWT algorithm/claims, session rotation/revoke, REST route, Socket.IO hay logic reconnect Web/Desktop/Mobile. Rủi ro hiện hữu của bể quota dùng chung là client khác có thể bị 429 khi tải login tăng. Nghiệm thu file format riêng nếu muốn giữ. Trước bất kỳ thay đổi chức năng nào, thử login hợp lệ/sai, 429 và giải phóng slot khi client ngắt, expiry, refresh cạnh tranh, replay/logout/revoke, role enforcement REST/Socket, reconnect khi Backend restart và foreground Android. Unit test đã chạy trong cleanup chỉ bao gồm Client Auth và Mission helper.
+
+## 4. Readiness, Mission route và fixture lifecycle
+
+| Tầng cần xác minh | Dấu hiệu hiện có | Ý nghĩa |
+|---|---|---|
+| Process | Backend tồn tại hoặc cổng bind | Có thể còn đang recover và gắn route. |
+| API và PostgreSQL | `GET /health` sau khi đăng ký route, truy vấn DB và tên DB mong đợi | DB đúng đích và HTTP phục vụ. Hardware có thể chưa bật. |
+| MQTT | Broker session sẵn sàng và subscription đã xác nhận | Chưa khẳng định UAV có telemetry mới. |
+| UAV hardware | `GET /api/devices/uav-01` qua role phù hợp, broker ready và telemetry v2 mới, trạng thái ONLINE | Chỉ xác nhận liên lạc. |
+| Preflight | Kiểm theo Mission và dữ liệu hiện hành, gồm trạng thái, owner, pin, IMU, PWM/khoang và dock khi nghiệp vụ yêu cầu | Chỉ gửi lệnh khi thỏa điều kiện; giữ ngưỡng STALE/ACK hiện tại. |
+
+Harness nên log riêng deadline và kết quả từng tầng, xác minh DB fixture qua health trước khi thao tác và tránh gửi lại lệnh khi kết quả chưa rõ. Route legacy `POST /api/missions/:id/:action` bị unified runtime đăng ký trước business route và trả 409 `USE_EXECUTION_API`; giữ phản hồi này. Lệnh chuẩn đi qua `POST /api/missions/:id/execution/commands` với revision và command ID. Chưa sửa endpoint hoặc startup.
+
+Manifest fixture đề xuất gồm run ID, cluster, DB name, OID, owner, script và commit tạo fixture, thời điểm tạo, trạng thái PASS/FAIL, hạn giữ, nội dung bằng chứng và quyết định retention. Demo/SIT/FAIL cần giữ tới khi duyệt. Fixture tạm của PASS chỉ là ứng viên sau khi lưu kết quả. Dry-run đối chiếu đúng identity, allowlist của chính lượt tạo và danh sách bảo vệ, liệt kê lý do trước mọi hành động. Dừng khi có client, prepared transaction, owner/OID khác, dữ liệu bất thường, fixture được config dùng hoặc trùng danh sách bảo vệ. Bảo vệ `postgres`, `template0`, `template1`, `uav_delivery`, `uav_delivery_phase3_test`, fixture MP-13 và toàn bộ database đã giữ ở đợt cleanup. Chưa triển khai cleanup tự động.
+
+## 5. Điều kiện phát hành và phê duyệt còn lại
+
+- Phê duyệt rotation theo role, cập nhật config có phối hợp, redaction và quyền chia sẻ artifact. Xác nhận secrets không nằm trong các gói dự định bàn giao, các credential cũ đã thu hồi sau chuyển đổi.
+- Phê duyệt bản vá hẹp Engine.IO/adapter/ws và quyết định override client nếu upstream chưa có bản phù hợp. Chạy audit lại các lockfile, kiểm tra cây resolve và toàn bộ kiểm thử auth/realtime/phân nền tảng đã liệt kê trước khi kết luận advisory đã xử lý.
+- Duyệt diff format Auth tách riêng nếu cần checkpoint. Duyệt bản đóng gói/signed artifact và checksum trên Web, Windows, Android sau khi xác minh runtime. MP-13 chỉ được đánh dấu PASS khi có bằng chứng Hardware đa nền tảng riêng.
+- Nếu tiếp tục dọn hai thư mục build, cần tài khoản có quyền xóa đúng hai đích đã duyệt. Tác vụ security review giữ nguyên ACL, backup, firmware, dependency, Database và mã nghiệp vụ.
