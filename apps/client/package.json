@@ -9,6 +9,11 @@
     "preview": "vite preview --host 127.0.0.1",
     "test:e2e": "playwright test"
   },
+  "overrides": {
+    "engine.io-client": {
+      "ws": "8.23.1"
+    }
+  },
   "dependencies": {
     "cesium": "^1.147.0",
     "react": "^19.2.0",

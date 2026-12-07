@@ -97,3 +97,10 @@ Checkpoint Hardening A là `e9b31024f7982b25c4854e9a3c4fd04c928fa8d0`. Preflight
 ### Kết quả sau khi đổi mật khẩu ESP32
 
 **Hardening B hoàn tất với ngoại lệ được người dùng chấp nhận cho đồ án nội bộ.** MQTT Authentication và ACL của Backend và ESP32 **PASS**, firmware build **PASS**, kiểm tra credential trong BIN/ELF **FAIL WITH ACCEPTED RISK**, firmware runtime **NOT RUN**. Mật khẩu ESP32 cũ bị broker từ chối. Backend và ESP32 đạt 10/10 ACL và bốn luồng MQTT 3.1.1/QoS 0 nhận đúng bản tin thử. Giữ mật khẩu, ACL và bản build hiện tại. BIN/ELF chứa credential thật chỉ được giữ cục bộ và phải loại khỏi gói nộp bài. Checkpoint chỉ gồm tài liệu. PostgreSQL superuser credential rotation vẫn **NOT RUN**. Multi-platform SIT giữ 14/15 PASS, MP-13 FAIL và tạm hoãn. [Bằng chứng build và kiểm tra artifact](security-hardening-mqtt.md#7-xác-minh-credential-esp32-sau-khi-đổi-và-kiểm-tra-firmware)
+
+## 8. Security Hardening C
+
+- Áp dụng bản vá cho `apps/server`, `apps/client` và `experiments/database-api`. Giữ Socket.IO server/client 4.8.4 và Engine.IO Client 6.6.8. Lockfile server và database-api nâng Engine.IO lên 6.6.13 và adapter lên 2.5.9. Cả ba resolve `ws` 8.23.1. Override chỉ áp dưới `engine.io-client` vì range upstream vẫn là `~8.21.0`. [Advisory ws](https://github.com/websockets/ws/security/advisories/GHSA-37g9-w4hg-h9qr)
+- `npm ls` xác nhận cây cài đặt hợp lệ và `npm audit` trả về 0 lỗ hổng cho cả ba package tại thời điểm kiểm tra. Chỉ các phiên bản trong phạm vi bản vá thay đổi. MQTT có thể dùng bản ws được dedupe trong transport WebSocket. Đường MQTT của Backend dùng `mqtts://`, ánh xạ tới TLS trực tiếp trong thư viện đang cài.
+- Đạt 8 ca Socket.IO loopback với polling và WebSocket, kiểm tra từ chối auth thử, trao đổi sự kiện có ACK và reconnect. Backend unit test đạt 23/23, Playwright Chromium smoke độc lập đạt 1/1. Production build Web có đủ HTML và Cesium assets trong thư mục output mới được Git bỏ qua. Output mặc định `dist` gặp lỗi quyền ghi đè `EPERM`.
+- Các ca loopback dùng fixture riêng. Luồng đăng nhập nghiệp vụ, MQTT live, Desktop và Android chưa được chạy lại trong lượt vá dependency này.

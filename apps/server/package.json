@@ -14,6 +14,11 @@
     "test:api": "node --test tests/api-smoke.test.js",
     "test:socket": "node tests/socket-smoke.js"
   },
+  "overrides": {
+    "engine.io-client": {
+      "ws": "8.23.1"
+    }
+  },
   "dependencies": {
     "dotenv": "^16.6.1",
     "express": "^5.1.0",
