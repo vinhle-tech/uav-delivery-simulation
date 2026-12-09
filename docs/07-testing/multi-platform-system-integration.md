@@ -131,3 +131,7 @@ Sau khi dừng các tiến trình sở hữu trong lượt thử, host còn kho�
 4. Chuẩn bị điểm cuối HTTPS và quy trình quản lý khóa ký Android ngoài Git. Kiểm tra dữ liệu bí mật, Vite dev URL và artifact trước khi tạo bản release.
 
 Checkpoint tài liệu ghi nhận 14/15 ca PASS và MP-13 tạm hoãn. Fixture Hardware và Order `ord-793db211` được giữ cho lần kiểm thử tiếp theo.
+
+### Đối chiếu sau Final Hardware Retest
+
+Ma trận lịch sử **14/15 PASS** giữ nguyên. MP-13 retest **PASS** trên fixture OID 35066 với Mission `mis-3e3fa645`. Web START, Desktop mở/khóa khoang, Android thật xác nhận bàn giao, và cả ba nhận cùng trạng thái hoàn thành với đúng một Delivery Confirmation. Tổng hợp hai lượt, 15/15 mục tiêu tích hợp đã có bằng chứng PASS. Ca HW-05 hoàn tất sạc vẫn FAIL trong biên bản riêng. [Final Hardware Testing](final-hardware-testing-results.md#rà-soát-nghiệm-thu)
