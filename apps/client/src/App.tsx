@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { io } from "socket.io-client";
 import AuthGate, { AccountBar } from "./auth/AuthGate";
 import { authClient, authFetch, BASE } from "./auth/session";
@@ -71,6 +71,22 @@ const post = <T,>(path: string, body: object) =>
     signal: AbortSignal.timeout(60000),
   });
 const describe = (e: unknown) => (e instanceof Error ? e.message : String(e));
+function statusTone(value: unknown) {
+  switch (value) {
+    case "AVAILABLE": case "ONLINE": case "COMPLETED": case "DELIVERED": case "ACK": return "success";
+    case "BUSY": case "RESERVED": case "ASSIGNED": case "IN_PROGRESS": case "IN_DELIVERY":
+    case "ACTIVE": case "EN_ROUTE": case "RETURNING": case "TAKEOFF": case "LANDING": case "CHARGING": return "active";
+    case "PAUSED": case "WARNING": case "STALE": case "LOW_BATTERY":
+    case "MAINTENANCE": case "WAITING_FOR_HANDOVER": return "warning";
+    case "EMERGENCY": case "FAILED": case "DELIVERY_FAILED": case "INTERRUPTED":
+    case "CRITICAL": case "SAFE_STOP": case "NACK": return "error";
+    case "OFFLINE": return "offline";
+  }
+}
+function StatusValue({ value, tone }: { value: ReactNode; tone?: string }) {
+  const color = tone ?? statusTone(value);
+  return <b className={color ? "status-chip" : undefined} data-tone={color}>{value ?? "—"}</b>;
+}
 export default function App() {
   return (
     <AuthGate>
@@ -391,7 +407,7 @@ function Dashboard() {
           <AccountBar />
           <h1>Điều phối giao hàng</h1>
           <p className="muted">PostgreSQL · Server Core · Mô phỏng</p>
-          <p className="muted">Socket.IO · {socketUp ? "Đã kết nối" : "Mất kết nối"}</p>
+          <p className="muted">Socket.IO · <span className="status-chip" data-tone={socketUp ? "success" : "offline"}>{socketUp ? "Đã kết nối" : "Mất kết nối"}</span></p>
           <div className="section-title">ĐỘI UAV</div>
           <div className="drone-list">
             {fleet.drones.map((d) => {
@@ -400,11 +416,12 @@ function Dashboard() {
                 <button
                   key={id}
                   className={"drone-card " + (selected === id ? "active" : "")}
+                  aria-pressed={selected === id}
                   onClick={() => setSelected(id)}
                 >
                   <div className="drone-top">
                     <b>{id.toUpperCase()}</b>
-                    <span>
+                    <span className="status-chip" data-tone={statusTone(d.status)}>
                       {d.status}
                     </span>
                   </div>
@@ -417,23 +434,23 @@ function Dashboard() {
           </div>
           <section className="charging-panel" aria-label="Sạc tại trạm">
             <div className="section-title">SẠC TẠI TRẠM</div>
-            {selectedHardware && <p className="muted">ESP32 · {charging?.connection ?? "OFFLINE"} · Pin từ ADC</p>}
+            {selectedHardware && <p className="muted">ESP32 · <span className="status-chip" data-tone={statusTone(charging?.connection ?? "OFFLINE")}>{charging?.connection ?? "OFFLINE"}</span> · Pin từ ADC</p>}
             {!runtime ? (
               <p className="muted">{drone?.runtime_kind === "SOFTWARE" ? "Chờ kích hoạt UAV tại trạm." : "Runtime chưa sẵn sàng để sạc."}</p>
             ) : chargeSession ? (
               <>
-                <p>CHARGING · {chargeSession.current_battery_pct}% / {chargeSession.target_battery_pct}%</p>
+                <p><span className="status-chip" data-tone="active">CHARGING</span> · {chargeSession.current_battery_pct}% / {chargeSession.target_battery_pct}%</p>
                 <progress aria-label="Tiến độ sạc" max={chargeSession.target_battery_pct - chargeSession.initial_battery_pct}
                   value={chargeSession.current_battery_pct - chargeSession.initial_battery_pct} />
                 {chargeSession.estimated_seconds !== null && <p className="muted">Còn khoảng {chargeSession.estimated_seconds} giây</p>}
                 {selectedHardware && <p className="muted">Tăng dần biến trở pin trong mô phỏng. Backend chỉ ghi nhận mẫu ESP32 mới.</p>}
-                <button disabled={locked} onClick={() => stopCharging(chargeSession)}>Dừng sạc</button>
+                <button className="button-danger" disabled={locked} onClick={() => stopCharging(chargeSession)}>Dừng sạc</button>
               </>
             ) : (
               <>
                 <button disabled={locked || !charging?.can_start} onClick={startCharging}>Sạc pin</button>
                 <p className="muted">{fleet.charging[selected]?.error || charging?.blocked?.message || (charging?.can_start ? "Mục tiêu 100%" : "Đang kiểm tra điều kiện sạc…")}</p>
-                {charging?.last_session?.status === "INTERRUPTED" && <p className="muted" role="status">Phiên sạc gián đoạn · {charging.last_fault ?? "SAFETY_INTERLOCK"}</p>}
+                {charging?.last_session?.status === "INTERRUPTED" && <p className="state-note" data-tone="warning" role="status">Phiên sạc gián đoạn · {charging.last_fault ?? "SAFETY_INTERLOCK"}</p>}
                 {isAdmin && recoveryMission && <button disabled={locked} onClick={() => recoverDock(recoveryMission)}>Thu hồi mô phỏng về trạm</button>}
                 {isAdmin && charging?.hardware_dock_initializable && <button disabled={locked} onClick={confirmHardwarePad}>Xác nhận bãi trạm khởi tạo</button>}
               </>
@@ -472,15 +489,15 @@ function Dashboard() {
                 onChange={(e) => setWeight(e.target.value)}
               />
             </label>
-            <button disabled={locked || catalog.status !== "ready" || !chosenPoint} type="submit">
+            <button className="button-primary" disabled={locked || catalog.status !== "ready" || !chosenPoint} type="submit">
               Tạo đơn hàng
             </button>
           </form>
-          <details>
+          <details className="order-list">
             <summary>Danh sách Order ({fleet.orders.length})</summary>
             {fleet.orders.length > 0 ? <ul>
               {fleet.orders.map(order => <li key={order.id}>
-                {order.id} · {orderDestination(order.delivery_point_id)} · {order.weight_kg} kg · {order.status}
+                {order.id} · {orderDestination(order.delivery_point_id)} · {order.weight_kg} kg · <StatusValue value={order.status} />
               </li>)}
             </ul> : <p className="muted">Chưa có Order.</p>}
           </details>
@@ -502,7 +519,7 @@ function Dashboard() {
               ))}
             </select>
           </label>
-          <button disabled={locked || !canAssign} onClick={assign}>
+          <button className="button-primary" disabled={locked || !canAssign} onClick={assign}>
             Phân công {selected.toUpperCase()}
           </button>
           <div className="section-title">3 · ĐIỀU KHIỂN MISSION</div>
@@ -521,6 +538,7 @@ function Dashboard() {
             ).map((c) => (
               <button
                 key={c}
+                className={c === "START" || c === "RESUME" ? "button-primary" : undefined}
                 disabled={locked || !enabled.includes(c)}
                 onClick={() => send(c)}
               >
@@ -528,12 +546,14 @@ function Dashboard() {
               </button>
             ))}
             <button
+              className="button-primary"
               disabled={locked || !enabled.includes("CONFIRM_HANDOVER") || !canConfirmSuccess(execution, device, runtime)}
               onClick={() => send("CONFIRM_HANDOVER", true)}
             >
               Đã bàn giao
             </button>
             <button
+              className="button-danger"
               disabled={locked || !enabled.includes("CONFIRM_HANDOVER")}
               onClick={() => send("CONFIRM_HANDOVER", false)}
             >
@@ -551,11 +571,11 @@ function Dashboard() {
             <strong>Giám sát Mission · CesiumJS</strong>
             <span>Hybrid Simulation · Vị trí và lệnh đồng bộ qua Backend</span>
           </div>
-          <span className={"app-indicator " + (fresh ? "ready" : "error")}>
+          <span className={"app-indicator " + (fresh ? "ready" : "error")} data-tone={fresh ? "success" : "warning"}>
             {fresh ? "● Đồng bộ Backend" : "● Đang chờ dữ liệu mới"}
           </span>
         </header>
-        <div className="mission-notice" role="status">
+        <div className="mission-notice" role="status" data-tone={fresh ? undefined : "warning"}>
           {pollError || notice || "Chọn UAV và tạo hoặc tiếp tục Mission."}
           {!fresh && " · Điều khiển bị khóa khi dữ liệu cũ."}
         </div>
@@ -612,7 +632,7 @@ function Dashboard() {
             }).map(([k, v]) => (
               <div className="metric" key={k}>
                 <span>{k}</span>
-                <b>{v ?? "—"}</b>
+                <StatusValue value={v} tone={k === "Fault" && v ? "error" : undefined} />
               </div>
             ))}
             {selectedHardware && <><div className="section-title">ESP32 · UAV-01</div>
@@ -628,17 +648,18 @@ function Dashboard() {
             }).map(([k, v]) => (
               <div className="metric" key={k}>
                 <span>{k}</span>
-                <b>{v ?? "—"}</b>
+                <StatusValue value={v} tone={k === "Hardware fault" && v ? "error"
+                  : k === "Pin ADC" && typeof v === "number" && v <= 30 ? "warning" : undefined} />
               </div>
             ))}</>}
             <div className="section-title">INCIDENT ĐANG MỞ</div>
             {fleet.incidents.filter(i => i.drone_id === selected).map(i =>
-              <div className="metric" key={i.id}><span>{i.incident_type}</span><b>{i.severity}</b></div>
+              <div className="metric" key={i.id}><span>{i.incident_type}</span><StatusValue value={i.severity} /></div>
             )}
-            {execution?.execution_status === "INTERRUPTED" && <p className="muted">Mission cần xác minh và recovery; Backend không tự tiếp tục.</p>}
+            {execution?.execution_status === "INTERRUPTED" && <p className="state-note" data-tone="error">Mission cần xác minh và recovery; Backend không tự tiếp tục.</p>}
             <div className="section-title">MISSION GẦN ĐÂY</div>
             {fleet.missions.filter(m => m.drone_id === selected).slice(0, 5).map(m =>
-              <div className="metric" key={m.id}><span>{m.id}</span><b>{m.status}</b></div>
+              <div className="metric" key={m.id}><span>{m.id}</span><StatusValue value={m.status} /></div>
             )}
             <div className="section-title">NHẬT KÝ SNAPSHOT</div>
             <div className="event-log">

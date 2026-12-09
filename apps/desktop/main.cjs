@@ -2,7 +2,7 @@
 
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
-const { app, BrowserWindow, dialog, net, protocol, session } = require("electron");
+const { app, BrowserWindow, dialog, nativeTheme, net, protocol, session } = require("electron");
 const { backendOrigin, contentPolicy } = require("./config.cjs");
 
 const scheme = "uav-desktop";
@@ -48,6 +48,7 @@ if (!app.requestSingleInstanceLock()) {
   });
   app.on("window-all-closed", () => app.quit());
   app.whenReady().then(async () => {
+    nativeTheme.themeSource = "light";
     const backend = backendOrigin();
     const dev = !app.isPackaged && process.env.UAV_DESKTOP_DEV === "1";
     const desktopSession = session.defaultSession;
@@ -57,6 +58,7 @@ if (!app.requestSingleInstanceLock()) {
     if (!dev) serveRenderer(backend);
     window = new BrowserWindow({
       title: "UAV Delivery System", width: 1440, height: 900, minWidth: 900, minHeight: 600,
+      backgroundColor: "#ffffff",
       autoHideMenuBar: true,
       webPreferences: {
         preload: path.join(__dirname, "preload.cjs"),

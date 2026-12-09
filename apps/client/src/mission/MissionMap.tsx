@@ -27,11 +27,9 @@ type Props = {
 };
 
 const at = (p: Point) => Cartesian3.fromDegrees(p.lon, p.lat, p.altitudeM);
-const droneColors: Record<string, Color> = {
-  "uav-01": Color.YELLOW,
-  "uav-02": Color.CYAN,
-  "uav-03": Color.LIME,
-};
+const routeIds = ["uav-01", "uav-02", "uav-03"];
+const mapColor = (style: CSSStyleDeclaration, token: string, fallback: Color) =>
+  Color.fromCssColorString(style.getPropertyValue(token).trim()) ?? fallback;
 
 export default function MissionMap({
   drones,
@@ -157,12 +155,18 @@ export default function MissionMap({
   useEffect(() => {
     const v = viewer.current;
     if (!v) return;
+    const style = getComputedStyle(v.container);
+    const lightLabel = {
+      fillColor: mapColor(style, "--text", Color.BLACK),
+      backgroundColor: mapColor(style, "--card", Color.WHITE).withAlpha(0.95),
+      showBackground: true,
+    };
     if (station) {
       const lon = Number(station.longitude), lat = Number(station.latitude);
       const marker = v.entities.getById("station-marker") ?? v.entities.add({
         id: "station-marker",
-        point: { color: Color.WHITE, pixelSize: 11 },
-        label: { text: "Station-01", showBackground: true, pixelOffset: new Cartesian2(0, 18) },
+        point: { color: lightLabel.fillColor, outlineColor: Color.WHITE, outlineWidth: 2, pixelSize: 11 },
+        label: { ...lightLabel, text: "Station-01", font: "13px sans-serif", pixelOffset: new Cartesian2(0, 18) },
       });
       marker.position = new ConstantPositionProperty(Cartesian3.fromDegrees(lon, lat));
       if (!stationCentered.current) {
@@ -180,11 +184,13 @@ export default function MissionMap({
       const marker = v.entities.getById(id) ?? v.entities.add({
         id,
         point: { outlineColor: Color.WHITE, outlineWidth: 2 },
-        label: { showBackground: true, font: "13px sans-serif", pixelOffset: new Cartesian2(0, -16) },
+        label: { ...lightLabel, font: "13px sans-serif", pixelOffset: new Cartesian2(0, -16) },
       });
       marker.position = new ConstantPositionProperty(Cartesian3.fromDegrees(point.longitude, point.latitude));
       if (marker.point) {
-        marker.point.color = new ConstantProperty(highlighted ? Color.ORANGE : Color.ROYALBLUE);
+        marker.point.color = new ConstantProperty(highlighted
+          ? mapColor(style, "--warning-ink", Color.ORANGE)
+          : mapColor(style, "--primary", Color.ROYALBLUE));
         marker.point.pixelSize = new ConstantProperty(highlighted ? 15 : 9);
       }
       if (marker.label) marker.label.text = new ConstantProperty(point.name);
@@ -197,6 +203,12 @@ export default function MissionMap({
   useEffect(() => {
     const v = viewer.current;
     if (!v) return;
+    const style = getComputedStyle(v.container);
+    const lightLabel = {
+      fillColor: mapColor(style, "--text", Color.BLACK),
+      backgroundColor: mapColor(style, "--card", Color.WHITE).withAlpha(0.95),
+      showBackground: true,
+    };
     for (const id of markers.current.keys()) {
       if (drones.some(d => d.id === id && d.runtime_kind)) continue;
       for (const suffix of ["", "-route", "-delivery"]) v.entities.removeById(id + suffix);
@@ -204,7 +216,7 @@ export default function MissionMap({
     }
     for (const { id, runtime_kind } of drones) {
       if (!runtime_kind || markers.current.has(id)) continue;
-      const color = droneColors[id] ?? Color.WHITE;
+      const color = routeIds.includes(id) ? mapColor(style, "--route-" + id, Color.WHITE) : Color.WHITE;
 
       // Marker UAV
       const marker = v.entities.add({
@@ -224,9 +236,9 @@ export default function MissionMap({
         },
 
         label: {
+          ...lightLabel,
           text: id.toUpperCase(),
           font: "14px sans-serif",
-          showBackground: true,
           pixelOffset: new Cartesian2(0, -20),
         },
       });
@@ -250,7 +262,8 @@ export default function MissionMap({
         show: false,
         point: { pixelSize: 9, color },
         label: {
-          text: id.toUpperCase(), font: "11px sans-serif", showBackground: true,
+          ...lightLabel,
+          text: id.toUpperCase(), font: "11px sans-serif",
           pixelOffset: new Cartesian2(0, 16),
         },
       });
@@ -318,6 +331,13 @@ export default function MissionMap({
       <button className="overview-btn" onClick={focus}>
         Đến UAV đang chọn
       </button>
+      {drones.some(drone => routeIds.includes(drone.id)) && (
+        <ul className="map-legend" aria-label="Màu tuyến UAV">
+          {routeIds.filter(id => drones.some(drone => drone.id === id)).map(id => (
+            <li key={id} className={id}>{id.toUpperCase()}</li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }
