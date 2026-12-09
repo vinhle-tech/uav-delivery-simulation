@@ -68,3 +68,18 @@ ADB 37.0.3 chuyển từ `offline` sang `device` sau khi điện thoại đượ
 Ngày 09/12/2026, người dùng kiểm tra trực tiếp trên điện thoại và xác nhận **7/7 PASS**. Giao diện chính thức dùng nền trắng chủ đạo (70%) và xanh nước biển nhẹ (30%). Bố cục và màu đã chốt.
 
 SIT lịch sử giữ kết quả **14/15 PASS**. MP-13 **FAIL** và đang tạm hoãn. Hardware Runtime và Wokwi ở ngoài phạm vi nghiệm thu UI.
+
+## Xử lý HTTP và build cuối
+
+Client dùng chung từng gọi `response.json()` trước khi xét HTTP status. Khi phản hồi 503 rỗng, lỗi parse thoát ra trước bước xử lý status và xuất hiện trong banner. `apps/client/src/http.ts` đọc body an toàn, giữ status của lỗi HTTP, và giữ mã/thông báo nghiệp vụ khi Backend trả JSON hợp lệ. Body rỗng được chấp nhận cho 204/205. Lỗi mạng, timeout và 503 thiếu thông tin nghiệp vụ hiển thị «Mất kết nối Backend. Hệ thống chưa thể kết nối với máy chủ. Vui lòng kiểm tra kết nối mạng.»
+
+Luồng xác thực tiếp tục đọc 401 trước khi parse, gom các lần refresh đồng thời và thử lại đúng một lần với token mới. HTTP 403, 5xx và lỗi mạng không tự gửi lại lệnh. Polling và Socket.IO tiếp tục phục hồi sau khi fixture hoạt động trở lại.
+
+- Client unit **21/21 PASS**, TypeScript typecheck **PASS**, Playwright smoke **1/1 PASS**. Các test bao gồm 200 JSON hợp lệ, 204 rỗng, 503 rỗng/JSON, lỗi không phải JSON, mất mạng, timeout, 401/refresh và 403.
+- Web production **Build PASS / Runtime PASS**. Chromium hiển thị đúng thông báo tiếng Việt khi nhận 503 rỗng và khi mất mạng. Cả hai ca tự đồng bộ lại.
+- Windows Desktop **Build PASS / Runtime PASS**. EXE đóng gói hiển thị đúng thông báo với 503 rỗng và tự đồng bộ lại. SHA-256 `0a2dba09dc2d795babfa7960ed7f825d5cae74b44c3a8b4a7ea4f3eb5dc90188`.
+- Android **Build PASS / Runtime PASS** trên Redmi K60 Pro. Cài đè bằng `adb install -r` và xác minh SHA-256 trên điện thoại. WebView hiển thị đúng thông báo với 503 rỗng và tự đồng bộ lại. APK debug **11.807.269 byte**, app ID `vn.uavdelivery.system`, chữ ký khớp bản đã nghiệm thu, SHA-256 `42e93360a086089bd556ebf3b1362c49a402f49b62f295769f33f26f9a673cd7`. Gradle vẫn báo API cũ sẽ không tương thích với Gradle 10.
+- Artifact cuối tại `.local-backups/ui-final-20261209/`. Web ở `web/`, EXE ở `desktop/UAV Delivery System-win32-x64/UAV Delivery System.exe`, APK ở `android/app-debug.apk`, ảnh kiểm thử và báo cáo ở `runtime/`. Artifact đã duyệt trước đó giữ tại `.local-backups/ui-theme-refresh-20261209/`; SHA-256 của EXE và APK cũ vẫn khớp biên bản.
+- PostgreSQL 18.7 được kiểm tra trong transaction chỉ đọc trên `uav_delivery_phase3_test`. Có **38 database**, không có Mission dang dở, Execution `ACTIVE`, Incident `OPEN` hoặc phiên sạc `CHARGING`. Kiểm tra thô chỉ báo ngoại lệ đã duyệt `ord-45773963` (`ASSIGNED`) với `mis-f9e5e66c` (`COMPLETED`).
+- Đã đóng fixture loopback, Web preview, Electron và harness. Kiểm tra sau cùng không còn tiến trình kiểm thử, listener ở cổng 3000/5274 hay ánh xạ ADB forward/reverse. Fixture và backup vẫn được lưu trên ổ D.
+- Nghiệm thu UI hoàn tất và các artifact sẵn sàng cho bước Final Hardware Testing. Ca 503/reconnect sử dụng fixture cục bộ. Final Regression toàn bộ và Final Hardware Testing chưa được chạy trong lượt này.

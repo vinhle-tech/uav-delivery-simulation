@@ -28,4 +28,4 @@ export function commands(e:Execution|undefined,d:Device|null,runtime:RuntimeKind
 }
 export function canConfirmSuccess(e:Execution|undefined,d:Device|null,runtime:RuntimeKind|null){return commands(e,d,runtime).includes('CONFIRM_HANDOVER')&&(runtime!=='HARDWARE'||!!d?.openedForHandover);}
 export function envelope(command:Command,revision:number,id:string,success?:boolean){if(!Number.isInteger(revision)||revision<0||!id||((command==='CONFIRM_HANDOVER')!==(typeof success==='boolean')))throw Error('Lệnh không hợp lệ');return {commandId:id,command,expectedRevision:revision,...(command==='CONFIRM_HANDOVER'?{success}:{})};}
-export async function json<T>(fetcher:(url:string,init?:RequestInit)=>Promise<Response>,path:string,init?:RequestInit):Promise<T>{const r=await fetcher(path,init);const b=await r.json();if(!r.ok||b?.ok===false)throw Error(`${r.status}: ${b?.error?.code??b?.code??''} ${b?.error?.message??b?.reason??'Yêu cầu bị từ chối'}`);return b as T;}
+export { json } from '../http.ts';

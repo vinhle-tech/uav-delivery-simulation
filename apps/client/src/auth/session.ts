@@ -1,3 +1,5 @@
+import { readJson, requestHttp } from '../http.ts';
+
 export type User = {id:string;email:string;fullName:string;role:'ADMIN'|'OPERATOR'};
 export type Session = {user:User;accessToken:string;refreshToken:string;expiresIn:number};
 export type AuthState = {session:Session|null;busy:boolean;notice:string};
@@ -30,12 +32,12 @@ export function createAuthClient(request:typeof fetch=(...args)=>fetch(...args))
   const set=(next:Partial<AuthState>)=>{state={...state,...next};listeners.forEach(fn=>fn());};
   const clear=(notice:string)=>{epoch++;expiresAt=0;set({session:null,busy:false,notice});};
   async function post(path:string,body:object){
-    return request(BASE+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(10000)});
+    return requestHttp(request,BASE+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(10000)});
   }
   async function login(email:string,password:string){
     if(state.busy||state.session)throw Error('Đang có phiên hoặc yêu cầu xác thực.');
     set({busy:true,notice:''});
-    try{const r=await post('/api/auth/login',{email,password});const b=await r.json();if(!r.ok)throw Error(errorMessage(b));const s=parseSession(b);epoch++;expiresAt=Date.now()+s.expiresIn*1000;set({session:s});}
+    try{const r=await post('/api/auth/login',{email,password});const s=parseSession(await readJson(r));epoch++;expiresAt=Date.now()+s.expiresIn*1000;set({session:s});}
     finally{set({busy:false});}
   }
   function refresh():Promise<Session>{
@@ -44,8 +46,8 @@ export function createAuthClient(request:typeof fetch=(...args)=>fetch(...args))
     if(!s||state.busy)return Promise.reject(Error('Cần đăng nhập.'));
     const operation=(async()=>{
       const r=await post('/api/auth/refresh',{refreshToken:s.refreshToken});
-      if(!r.ok){if((r.status===400||r.status===401)&&epoch===gen)clear('Phiên đã hết hạn hoặc bị thu hồi. Vui lòng đăng nhập lại.');throw Error('Không thể làm mới phiên.');}
-      const next=parseSession(await r.json());
+      if((r.status===400||r.status===401)&&epoch===gen)clear('Phiên đã hết hạn hoặc bị thu hồi. Vui lòng đăng nhập lại.');
+      const next=parseSession(await readJson(r));
       if(epoch!==gen)throw Error('Phiên đã thay đổi.');
       expiresAt=Date.now()+next.expiresIn*1000;set({session:next});return next;
     })();
@@ -60,7 +62,7 @@ export function createAuthClient(request:typeof fetch=(...args)=>fetch(...args))
     const send=(token:string)=>{
       if(epoch!==gen||state.busy||!state.session)throw Error('Phiên đã thay đổi.');
       const headers=new Headers(init.headers);headers.set('Authorization','Bearer '+token);
-      return request(target.href,{...init,headers,redirect:'error',cache:'no-store'});
+      return requestHttp(request,target.href,{...init,headers,redirect:'error',cache:'no-store'});
     };
     let r=await send(s.accessToken);
     if(r.status!==401)return r;

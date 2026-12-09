@@ -1,14 +1,7 @@
-const {test,before}=require('node:test');
+const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const fs=require('node:fs');
-const path=require('node:path');
-const ts=require('typescript');
-let createAuthClient;
-before(async()=>{
- const source=fs.readFileSync(path.join(__dirname,'../src/auth/session.ts'),'utf8');
- const compiled=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText;
- ({createAuthClient}=await import('data:text/javascript;base64,'+Buffer.from(compiled).toString('base64')));
-});
+const {createAuthClient}=require('../src/auth/session.ts');
+const {BACKEND_UNAVAILABLE}=require('../src/http.ts');
 const user={id:'user-01',email:'operator@example.invalid',fullName:'Demo Operator',role:'OPERATOR'};
 const session=(n)=>({user,accessToken:'access-'+n,refreshToken:'refresh-'+n,expiresIn:900});
 const json=(value,status=200)=>new Response(JSON.stringify(value),{status,headers:{'Content-Type':'application/json'}});
@@ -36,7 +29,15 @@ test('revoked session clears authentication',async()=>{
  const {client}=fixture((p)=>json({},401));await client.login(user.email,'demo');await assert.rejects(client.authFetch('/api/drones'));assert.equal(client.getSnapshot().session,null);
 });
 test('403 and network failures never retry command',async()=>{
- let count=0;const {client}=fixture(()=>{count++;if(count===1)return json({},403);throw Error('network');});await client.login(user.email,'demo');assert.equal((await client.authFetch('/api/devices/uav-01/flight',{method:'POST',body:'{}'})).status,403);await assert.rejects(client.authFetch('/api/devices/uav-01/flight',{method:'POST',body:'{}'}));assert.equal(count,2);
+ let count=0;const {client}=fixture(()=>{count++;if(count===1)return new Response(null,{status:403});throw new TypeError('Failed to fetch');});await client.login(user.email,'demo');assert.equal((await client.authFetch('/api/devices/uav-01/flight',{method:'POST',body:'{}'})).status,403);await assert.rejects(client.authFetch('/api/devices/uav-01/flight',{method:'POST',body:'{}'}),{message:BACKEND_UNAVAILABLE});assert.equal(count,2);
+});
+test('empty 503 during refresh preserves the session for recovery',async()=>{
+ let updates=0;
+ const {client}=fixture((p)=>{assert.equal(p,'/api/auth/refresh');return ++updates===1?new Response(null,{status:503}):json(session(2));});
+ await client.login(user.email,'demo');
+ await assert.rejects(client.refresh(),{status:503,message:BACKEND_UNAVAILABLE});
+ assert.deepEqual(client.getSnapshot().session,session(1));
+ assert.deepEqual(await client.refresh(),session(2));
 });
 test('logout revokes latest refresh token and clears session',async()=>{
  const {client}=fixture((p,i)=>{if(p==='/api/auth/refresh')return json(session(2));assert.equal(p,'/api/auth/logout');assert.equal(JSON.parse(i.body).refreshToken,'refresh-2');return new Response(null,{status:204});});await client.login(user.email,'demo');await client.refresh();await client.logout();assert.equal(client.getSnapshot().session,null);await assert.rejects(client.authFetch('/api/drones'));
