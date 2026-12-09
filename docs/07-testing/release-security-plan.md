@@ -104,3 +104,7 @@ Checkpoint Hardening A là `e9b31024f7982b25c4854e9a3c4fd04c928fa8d0`. Preflight
 - `npm ls` xác nhận cây cài đặt hợp lệ và `npm audit` trả về 0 lỗ hổng cho cả ba package tại thời điểm kiểm tra. Chỉ các phiên bản trong phạm vi bản vá thay đổi. MQTT có thể dùng bản ws được dedupe trong transport WebSocket. Đường MQTT của Backend dùng `mqtts://`, ánh xạ tới TLS trực tiếp trong thư viện đang cài.
 - Đạt 8 ca Socket.IO loopback với polling và WebSocket, kiểm tra từ chối auth thử, trao đổi sự kiện có ACK và reconnect. Backend unit test đạt 23/23, Playwright Chromium smoke độc lập đạt 1/1. Production build Web có đủ HTML và Cesium assets trong thư mục output mới được Git bỏ qua. Output mặc định `dist` gặp lỗi quyền ghi đè `EPERM`.
 - Các ca loopback dùng fixture riêng. Luồng đăng nhập nghiệp vụ, MQTT live, Desktop và Android chưa được chạy lại trong lượt vá dependency này.
+
+## 9. Final Regression sau triển khai năm điểm
+
+Checkpoint dependency `6b79931`, checkpoint điểm giao `5128d07` và checkpoint MQTT reconnect được tách riêng. Hồi quy dùng Backend đầy đủ dưới `uav_app` trên fixture đã sao lưu. Cầu MQTT backend đạt reconnect sau sửa về quản lý SUBACK, giữ nguyên credential và ACL. Hardening B tiếp tục giữ **FAIL WITH ACCEPTED RISK** cho credential artifact. PostgreSQL superuser rotation và firmware runtime vẫn **NOT RUN**; MP-13 vẫn **FAIL, tạm hoãn** với SIT lịch sử **14/15 PASS**. [Bằng chứng, giới hạn và trạng thái từng nền tảng](final-regression-testing.md)

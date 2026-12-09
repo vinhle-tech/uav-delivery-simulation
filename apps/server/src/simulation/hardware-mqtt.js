@@ -80,6 +80,8 @@ function connectHardware(realtime) {
     clientId: `uav-mission-${randomUUID().slice(0, 8)}`,
     rejectUnauthorized: true,
     clean: true,
+    // The connect handler owns subscriptions so readiness follows its SUBACK on every connection.
+    resubscribe: false,
     protocolVersion: 4,
     reconnectPeriod: 5000,
     connectTimeout: 15000,

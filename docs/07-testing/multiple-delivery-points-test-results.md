@@ -71,4 +71,6 @@ Số database trước/sau là **38/38**, tên, OID và owner khớp. Không t�
 - **Hardening C** gồm `package.json` và `package-lock.json` của `apps/server`, `apps/client`, `experiments/database-api`, cùng `docs/07-testing/release-security-plan.md`.
 - **Multiple delivery points** gồm các file chức năng ở mục trước, báo cáo này và phần cập nhật triển khai trong `docs/07-testing/security-hardening-postgresql.md`. Giữ ngoài hai checkpoint các thay đổi Auth, `experiments/architecture/phase2-audit.mjs`, file workspace, script dry-run của Final Regression và artifact/backup. Chưa tạo commit.
 
-Trước Final Regression, hoàn tất ca Backend đầy đủ với role runtime theo phạm vi cô lập được duyệt. Nghiệm thu Hardware Runtime với điểm mới và kiểm thử Desktop/Android native trong lượt riêng. Multi-platform SIT lịch sử giữ **14/15 PASS**, MP-13 **FAIL và tạm hoãn**.
+## Bổ sung sau Final Regression
+
+Ca Backend đầy đủ với `uav_app` đã chạy trên fixture OID 35066, qua startup, Auth, REST và Socket.IO. Web tạo Order D, Desktop tạo Order E, Android phân công cả hai. Hai UAV phần mềm đến đúng điểm, mỗi Mission có một xác nhận, cùng về trạm và sạc hoạt động. Quyền/HBA tạm thời đã được thu hồi. Hardware Runtime với điểm mới vẫn chưa kiểm thử. Multi-platform SIT lịch sử giữ **14/15 PASS**, MP-13 **FAIL và tạm hoãn**. [Báo cáo Final Regression](final-regression-testing.md)

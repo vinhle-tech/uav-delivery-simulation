@@ -1,5 +1,7 @@
 # TEST EXECUTION REPORT — NGÀY 9
 
+Kết quả phía dưới là biểu mẫu lịch sử. Hồi quy hiện hành dùng phiên bản năm điểm giao hàng, fixture OID 35066 và role `uav_app`. [Ma trận Final Regression và bằng chứng](final-regression-testing.md)
+
 > **Chưa chạy trên máy của nhóm.** Điền sau mỗi lần thực thi. Không đổi PASS`thành`PASS` nếu chưa thực tế kiểm tra.
 
 - Ngày test: \_**\_ / \_\_** / 2026
