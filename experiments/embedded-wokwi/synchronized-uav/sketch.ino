@@ -22,9 +22,13 @@ constexpr int PIN_BUZZER = 23;
 constexpr int PIN_ALARM_LED = 5;
 constexpr int PIN_ONLINE_LED = 19;
 const int MOTOR_PINS[4] = {25, 26, 27, 14};
+// Motor PWM drives simulation LEDs. Limit LEDC edges to keep Wokwi telemetry timely.
+constexpr unsigned long MOTOR_LED_PWM_HZ = 20;
 
 constexpr int LOW_BATTERY_THRESHOLD = 30;
 constexpr unsigned long TELEMETRY_INTERVAL_MS = 1000;
+// A 200 ms simulated interval reached 8869 ms of wall time with the PWM LEDs enabled.
+constexpr unsigned long MOTION_TELEMETRY_INTERVAL_MS = 100;
 constexpr unsigned long RETRY_INTERVAL_MS = 5000;
 
 WiFiClientSecure transport;
@@ -39,6 +43,13 @@ const char *localMode = "IDLE";
 int motorPwm[4] = {0, 0, 0, 0};
 unsigned long telemetrySeq = 0;
 unsigned long lastTelemetryMs = 0;
+unsigned long lastTelemetryLogMs = 0;
+#ifdef TELEMETRY_TIMING
+unsigned long mqttLoopUs = 0;
+unsigned long loopGapUs = 0;
+unsigned long lastLoopUs = 0;
+#endif
+bool telemetryAfterAck = false;
 unsigned long lastMqttRetryMs = 0;
 unsigned long lastAlarmMs = 0;
 unsigned long lastWifiRetryMs = 0;
@@ -93,6 +104,7 @@ void sendAck(const String &commandId, bool ok, const char *reason) {
   lastCommandId = commandId;
   lastAckJson = buffer;
   bool published = mqtt.publish(ackTopic.c_str(), buffer);
+  if (ok && published) telemetryAfterAck = true;
   Serial.printf("COMMAND %s: %s -> ACK published=%s\n", commandId.c_str(),
                 ok ? "ACK" : "NACK", published ? "YES" : "NO");
 }
@@ -160,6 +172,9 @@ void onMqttMessage(char *topic, byte *payload, unsigned int length) {
 void readAndPublishTelemetry() {
   if (!mqtt.connected()) return;
 
+#ifdef TELEMETRY_TIMING
+  const unsigned long imuStart = micros();
+#endif
   sensors_event_t a, g, temp;
   float ax = 0, ay = 0, az = 9.81;
   if (imuReady) {
@@ -169,6 +184,13 @@ void readAndPublishTelemetry() {
     az = a.acceleration.z;
   }
 
+#ifdef TELEMETRY_TIMING
+  const unsigned long adcStart = micros();
+#endif
+  const int battery = readBatteryPct();
+#ifdef TELEMETRY_TIMING
+  const unsigned long encodeStart = micros();
+#endif
   // Strictly match Day-1 contracts/device-telemetry.schema.json.
   JsonDocument doc;
   doc["schemaVersion"] = 2;
@@ -177,7 +199,6 @@ void readAndPublishTelemetry() {
   doc["deviceId"] = "uav-01";
   doc["seq"] = ++telemetrySeq;
   doc["uptimeMs"] = millis();
-  const int battery = readBatteryPct();
   doc["batterySimPct"] = battery;
   doc["deviceMode"] = localMode;
   doc["imuReady"] = imuReady;
@@ -195,10 +216,28 @@ void readAndPublishTelemetry() {
     Serial.println("TELEMETRY OVERFLOW");
     return;
   }
-  bool ok = mqtt.publish(telemetryTopic.c_str(), buffer);
-  Serial.printf("TELEMETRY seq=%lu battery=%d%% imu=(%.2f,%.2f,%.2f) lock=%s %s\n",
+#ifdef TELEMETRY_TIMING
+  const unsigned long publishStart = micros();
+#endif
+  const bool ok = mqtt.publish(telemetryTopic.c_str(), buffer);
+#ifdef TELEMETRY_TIMING
+  const unsigned long serialStart = micros();
+#endif
+  const unsigned long now = millis();
+  if (!ok || now - lastTelemetryLogMs >= TELEMETRY_INTERVAL_MS) {
+    lastTelemetryLogMs = now;
+    Serial.printf("TELEMETRY seq=%lu battery=%d%% imu=(%.2f,%.2f,%.2f) lock=%s %s\n",
                 telemetrySeq, battery, ax, ay, az,
                 cargoLocked ? "LOCKED" : "UNLOCKED", ok ? "OK" : "FAILED");
+#ifdef TELEMETRY_TIMING
+    const unsigned long serialUs = micros() - serialStart;
+    Serial.printf("PROFILE seq=%lu pwm=%d imu=%lu adc=%lu encode=%lu publish=%lu serial=%lu mqtt=%lu loop=%lu\n",
+                  telemetrySeq, motorEnabled, adcStart - imuStart, encodeStart - adcStart,
+                  publishStart - encodeStart, serialStart - publishStart, serialUs, mqttLoopUs, loopGapUs);
+    mqttLoopUs = 0;
+    loopGapUs = 0;
+#endif
+  }
 }
 
 void handleSerial() {
@@ -264,8 +303,7 @@ void connectMqtt() {
   }
 }
 
-void updateAlarm() {
-  bool low = readBatteryPct() <= LOW_BATTERY_THRESHOLD;
+void updateAlarm(bool low) {
   digitalWrite(PIN_ALARM_LED, low ? HIGH : LOW);
   digitalWrite(PIN_ONLINE_LED, mqtt.connected() ? HIGH : LOW);
   if (low && millis() - lastAlarmMs >= 4000) {
@@ -287,6 +325,7 @@ void setup() {
   pinMode(PIN_ONLINE_LED, OUTPUT);
   pinMode(PIN_BUZZER, OUTPUT);
   for (int pin : MOTOR_PINS) pinMode(pin, OUTPUT);
+  analogWriteFrequency(MOTOR_LED_PWM_HZ);
   setMotorDemand(false);
 
   cargoServo.setPeriodHertz(50);
@@ -324,9 +363,15 @@ void setup() {
 }
 
 void loop() {
+#ifdef TELEMETRY_TIMING
+  const unsigned long loopUs = micros();
+  if (lastLoopUs) loopGapUs = max(loopGapUs, loopUs - lastLoopUs);
+  lastLoopUs = loopUs;
+#endif
   handleSerial();
-  updateAlarm();
-  if (strcmp(localMode,"IDLE")!=0 && strcmp(localMode,"SAFE_STOP")!=0 && (readBatteryPct()<=LOW_BATTERY_THRESHOLD || WiFi.status()!=WL_CONNECTED || !mqtt.connected() || !heartbeatSeen || millis()-lastHeartbeatMs>20000)) {
+  const bool lowBattery = readBatteryPct() <= LOW_BATTERY_THRESHOLD;
+  updateAlarm(lowBattery);
+  if (strcmp(localMode,"IDLE")!=0 && strcmp(localMode,"SAFE_STOP")!=0 && (lowBattery || WiFi.status()!=WL_CONNECTED || !mqtt.connected() || !heartbeatSeen || millis()-lastHeartbeatMs>20000)) {
     setMotorDemand(false); localMode="SAFE_STOP"; Serial.println("SAFE_STOP: battery or communication interlock (LED proxy)");
   }
   if (WiFi.status() != WL_CONNECTED) {
@@ -344,8 +389,16 @@ void loop() {
     connectMqtt();
   }
   if (mqtt.connected()) {
+#ifdef TELEMETRY_TIMING
+    const unsigned long mqttStart = micros();
+#endif
     mqtt.loop();
-    if (millis() - lastTelemetryMs >= TELEMETRY_INTERVAL_MS) {
+#ifdef TELEMETRY_TIMING
+    mqttLoopUs = max(mqttLoopUs, micros() - mqttStart);
+#endif
+    const unsigned long interval = motorEnabled ? MOTION_TELEMETRY_INTERVAL_MS : TELEMETRY_INTERVAL_MS;
+    if (telemetryAfterAck || millis() - lastTelemetryMs >= interval) {
+      telemetryAfterAck = false;
       lastTelemetryMs = millis();
       readAndPublishTelemetry();
     }

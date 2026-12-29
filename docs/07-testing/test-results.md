@@ -1,5 +1,7 @@
 # TEST EXECUTION REPORT — NGÀY 9
 
+Kết quả phía dưới là biểu mẫu lịch sử. Hồi quy hiện hành dùng phiên bản năm điểm giao hàng, fixture OID 35066 và role `uav_app`. [Ma trận Final Regression và bằng chứng](final-regression-testing.md)
+
 > **Chưa chạy trên máy của nhóm.** Điền sau mỗi lần thực thi. Không đổi PASS`thành`PASS` nếu chưa thực tế kiểm tra.
 
 - Ngày test: \_**\_ / \_\_** / 2026
@@ -34,6 +36,37 @@
 | RUN-005 |          | TC-UI-01…04  | PASS    |               |            |            |
 
 **Gợi ý:** với script báo kết quả có nhiều test nhỏ, ghi nhóm hoặc từng TC theo độ chi tiết yêu cầu của giảng viên.
+
+### Hybrid Simulation ngày 2026-12-02
+
+| Ca thử | Kết quả | Bằng chứng |
+|---|---|---|
+| TC-HYB-03, ba UAV giao hàng cùng lượt | PASS trên DB cô lập | Ba Mission COMPLETED, ba Order DELIVERED, mỗi Order một xác nhận. Ba UAV đã về trạm và hardware owner được giải phóng. |
+| TC-HYB-05, telemetry khi PWM hoạt động | PASS trên DB cô lập | 55 mẫu cùng boot; khoảng nhận liên tiếp khi PWM bật 1.178–3.191 ms, dưới ngưỡng 8.000 ms trong lượt đo. |
+| TC-HYB-06, pin thấp sau lượt giao | PASS trên DB cô lập | ADC 24%, SAFE_STOP, bốn PWM bằng 0, Execution INTERRUPTED với BATTERY_LOW. |
+| Commissioning UAV-03 trên Phase 3 và xác minh sau ghi | PASS | API ADMIN ghi audit #291, replay không ghi trùng. UAV-03 AVAILABLE tại station-01, pin 85%. Fleet, Web, sạc và preflight đạt. Kiểm tra nhất quán chỉ còn ngoại lệ Order legacy đã duyệt. |
+
+Biên bản chi tiết có Mission ID, phạm vi database, hồi quy, thời lượng và giới hạn Wokwi. [Biên bản Hybrid và số liệu TELEMETRY_STALE](../03-simulation/hybrid-uav03-plan.md#điều-tra-telemetry_stale-ngày-2026-12-02).
+
+### Android Mobile ngày 2026-12-02
+
+| Môi trường | Kết quả thực tế |
+|---|---|
+| Chromium viewport | PASS ở 390×844 và 844×390. Đây là kiểm tra responsive trên máy tính. |
+| APK debug build | PASS. Capacitor 9.0.0 và Gradle 9.8.2 tạo APK Windows bằng Android SDK 37.0, có React/Cesium, minSdk 26 và targetSdk 37. |
+| Xiaomi 22127RK46C, Android 14 | PASS cho đăng nhập, Fleet, REST/Socket.IO, WebGL2, sạc, lifecycle, reconnect, hai lượt giao hàng và RETURN_HOME riêng. Portrait, landscape, Back hệ thống và IME đạt. Người dùng xác nhận trực tiếp nhìn thấy bản đồ, kéo và thu phóng được trên điện thoại. |
+
+Các phép thử Android dùng lại database Mobile cô lập và giữ MQTT tắt. [Biên bản Android và số đo](../02-architecture/android-mobile.md#điện-thoại-android-thật-ngày-2026-12-02).
+
+### Multi-platform SIT ngày 2026-12-02
+
+| Ca | Kết quả ghi nhận |
+|---|---|
+| MP-01–MP-12 | PASS trên Web, Desktop đóng gói và Android thật đồng thời. Software Mission `mis-cb8e5710` giao thành công với một xác nhận. Lock, replay, charging và restart đạt. |
+| MP-13 | FAIL, tạm hoãn kiểm thử lại. Xác thực fixture đạt, Hardware readiness và dock từng đạt ở boot của lượt trước. Web và Android cùng thấy Order `ord-793db211` ở `PENDING`. Trong lượt mới nhất, Wokwi Simulation API đóng WebSocket với mã 1006 sau 41,6 giây. RPC hết hạn sau 65,0 giây. UAV-01 OFFLINE, chưa có telemetry hoặc Mission. Hai lượt kiểm thử Hardware theo cặp chưa chạy. |
+| MP-14–MP-15 | PASS trong phạm vi đã đo. Hai Incident `BACKEND_RESTART` được giữ có chủ đích trong fixture. Inspect không báo sai lệch mới. |
+
+[Biên bản và số liệu từng ca](multi-platform-system-integration.md).
 
 ## 3. Ví dụ cách ghi (đừng đánh PASS theo ví dụ)
 

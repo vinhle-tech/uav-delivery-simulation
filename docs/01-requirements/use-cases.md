@@ -22,7 +22,7 @@ Nhân viên nhấn nút Create Order.
 1. Nhân viên mở màn hình Order List.
 2. Nhân viên nhấn Create Order.
 3. Hệ thống hiển thị form nhập thông tin.
-4. Nhân viên nhập khối lượng và điểm giao.
+4. Nhân viên nhập khối lượng và chọn một điểm từ danh mục Point A–E. Hệ thống hiển thị tọa độ và khoảng cách ước tính từ Station-01.
 5. Nhân viên nhấn Save.
 6. Hệ thống kiểm tra dữ liệu đầu vào.
 7. Hệ thống lưu đơn hàng vào Database.
@@ -47,7 +47,7 @@ E1 - Khối lượng không hợp lệ:
 
 E2 - Điểm giao không hợp lệ:
 
-- Điểm giao không tồn tại.
+- Chưa chọn điểm hoặc điểm giao không tồn tại trong danh mục Backend.
 - Hệ thống từ chối tạo đơn.
 
 E3 - Người dùng chưa đăng nhập:
@@ -530,6 +530,15 @@ Nhân viên nhấn nút `Pause` hoặc `Resume` tại màn hình Flight Control 
 - Hệ thống vẫn mô phỏng khi người dùng đóng ứng dụng.
 
 **Mức độ ưu tiên:** MVP.
+
+## UC-CHARGING – Sạc pin tại trạm
+
+- Actor là Operator hoặc Admin đã xác thực. UAV-01 hoặc UAV-02 cần bằng chứng đã đỗ tại trạm, không giữ Mission và không có Incident OPEN.
+- Chọn UAV rồi bấm **Sạc pin** để bắt đầu phiên mục tiêu 100%. UAV-02 tăng pin tự động theo cấu hình mô phỏng. Với UAV-01, tăng dần biến trở trong Wokwi và quan sát pin từ ADC trên Web. Hệ thống khóa phân công và START trong khi sạc.
+- Theo dõi pin và thời gian ước tính. Operator có thể dừng, hoặc hệ thống tự chốt khi đạt mục tiêu. Reload đồng bộ lại phiên đang chạy từ Backend.
+- Khi có xung đột hoặc thiếu bằng chứng về trạm, Backend từ chối bước bắt đầu. Nếu mất điều kiện an toàn giữa phiên, hệ thống chốt phiên gián đoạn và giữ mức pin cuối để đối soát.
+- Admin có thể xác nhận thu hồi mô phỏng UAV-02 sau Manual Recovery nếu các điều kiện vẫn đạt, hoặc xác nhận bãi trạm khởi tạo UAV-01 chưa từng bay khi ESP32 an toàn. Các bước này tạo audit riêng.
+- BR-02, BR-04, BR-11 đến BR-15. Xem [quy trình và state machine](../04-database-api/station-charging.md) và TC-CHG-01 đến TC-CHG-08.
 
 ## Mẫu tự điền
 

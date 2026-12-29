@@ -1,0 +1,25 @@
+{
+  "name": "uav-delivery-mobile",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "overrides": {
+    "tar": "8.0.5"
+  },
+  "scripts": {
+    "build": "node tooling.mjs build",
+    "build:debug": "node tooling.mjs build:debug",
+    "sync": "node tooling.mjs sync",
+    "sync:debug": "node tooling.mjs sync:debug",
+    "apk:debug": "node tooling.mjs apk:debug",
+    "test:viewport": "node tests/viewport.mjs"
+  },
+  "dependencies": {
+    "@capacitor/android": "9.0.0",
+    "@capacitor/app": "9.0.2",
+    "@capacitor/core": "9.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.0.0"
+  }
+}

@@ -3,3 +3,8 @@ dist/
 .env
 .env.*.local
 *.log
+/test-results/
+/playwright-report/
+/.playwright-mcp/
+/playwright/.auth/
+/e2e/.auth/

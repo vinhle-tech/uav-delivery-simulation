@@ -16,6 +16,7 @@
 ### MVP
 
 - Một trạm; ba UAV ảo; nhiều đơn; nhiều điểm nhận.
+- Hybrid Simulation dùng UAV-01 với một ESP32 Wokwi, UAV-02 và UAV-03 với Software Runtime dùng chung scheduler. Mỗi Mission có engine, telemetry mô phỏng và vòng đời độc lập. UAV-03 yêu cầu commissioning có audit trước khi phân công.
 - Hệ thống một nhóm nhân viên vận hành, tài khoản chung trên 3 nền tảng.
 - Backend có thẩm quyền duy nhất về trạng thái; mô phỏng tiếp tục khi đóng ứng dụng.
 
@@ -79,6 +80,8 @@ loại bỏ chức năng trên nền tảng khác.
 | FR-11 | Tìm đường tự động bằng A\*                 | Nâng cao | TC-ASTAR-01                       |
 
 ### FR-03 - Tạo và kiểm tra đơn hàng
+
+Đơn hàng chọn đúng một điểm từ danh mục Point A–E của Station-01. Web, Desktop và Android dùng cùng danh mục đọc từ Backend và hiển thị điểm đã chọn khi tạo đơn, phân công và theo dõi Mission. Một Mission vận chuyển một Order rồi trở về Station-01. Sau START, bản đồ hiển thị tuyến đã lưu theo Mission.
 
 **Mục tiêu:**
 Cho phép nhân viên tạo một đơn hàng mới

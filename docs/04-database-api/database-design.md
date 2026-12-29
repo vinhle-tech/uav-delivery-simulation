@@ -257,6 +257,8 @@ ORDER BY indexname;
 
 ## 8. Liên kết tài liệu
 
+- [Thiết kế charging_sessions và recovery](station-charging.md) bổ sung mô hình dữ liệu Phase 3 sau migration 004. Sự kiện thu hồi, bãi trạm khởi tạo và checkpoint ADC/boot/seq dùng `drone_events`; snapshot và bảng baseline giữ nguyên.
+
 - SQL thực tế: `schema.sql`, `seed.sql`.
 - Sơ đồ: `../06-diagrams/07-erd.mmd`.
 - Hợp đồng REST: `api-contract.md`.

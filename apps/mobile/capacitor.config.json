@@ -1,0 +1,12 @@
+{
+  "appId": "vn.uavdelivery.system",
+  "appName": "UAV Delivery System",
+  "webDir": "www",
+  "server": {
+    "hostname": "uav-mobile.localhost",
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false
+  }
+}

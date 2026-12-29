@@ -1,0 +1,15 @@
+**
+!apps/
+!apps/server/
+!apps/server/package*.json
+!apps/server/src/
+!apps/server/src/**
+!packages/
+!packages/simulation-core/
+!packages/simulation-core/package*.json
+!packages/simulation-core/tsconfig.json
+!packages/simulation-core/src/
+!packages/simulation-core/src/**
+**/.env*
+**/*.pem
+**/*.key
