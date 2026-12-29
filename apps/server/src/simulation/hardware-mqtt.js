@@ -1,21 +1,21 @@
 "use strict";
 const path = require("node:path"),
   fs = require("node:fs");
-const { randomUUID } = require("node:crypto");
+const { randomUUID, createHash } = require("node:crypto");
 const { createDeviceState } = require("../device-state");
 const { createHardwareDevice } = require("./hardware-device");
 const { traceStart } = require("./start-diagnostics");
-function connectHardware(realtime) {
+function connectHardware(realtime, { owner, env = process.env } = {}) {
   const mqtt = require("mqtt"),
     dotenv = require("dotenv");
-  const cfg = dotenv.parse(
-    fs.readFileSync(
-      path.resolve(__dirname, "../../../../experiments/mqtt-spike/.env"),
-    ),
-  );
+  const production = env.NODE_ENV === "production";
+  if (production && !owner?.active()) throw new Error("Production MQTT requires runtime ownership");
+  const cfg = production || env.MQTT_HOST ? env : dotenv.parse(fs.readFileSync(
+    path.resolve(__dirname, "../../../../experiments/mqtt-spike/.env"),
+  ));
   const host = cfg.MQTT_HOST,
     port = Number(cfg.MQTT_PORT || 8883),
-    ns = process.env.MISSION_MQTT_NAMESPACE ?? (cfg.MQTT_NAMESPACE || "uav-solo-lab");
+    ns = env.MISSION_MQTT_NAMESPACE ?? (production ? "" : cfg.MQTT_NAMESPACE || "uav-solo-lab");
   if (
     !host ||
     !/^[A-Za-z0-9.-]+$/.test(host) ||
@@ -28,6 +28,7 @@ function connectHardware(realtime) {
   )
     throw Error("Invalid MQTT config");
   const prefix = `uav-delivery/${ns}/dev/uav-01`;
+  const mayPublish = () => !owner || owner.active();
   let client;
   const state = createDeviceState({
     emit: (ev, data) => {
@@ -55,7 +56,7 @@ function connectHardware(realtime) {
       Promise.resolve(realtime.emit(ev, data)).catch(() => {});
     },
     publish: (cmd, done) => {
-      if (!client?.connected) return done(Error("offline"));
+      if (!client?.connected || !mayPublish()) return done(Error("offline"));
       client.publish(
         `${prefix}/command`,
         JSON.stringify(cmd),
@@ -70,40 +71,52 @@ function connectHardware(realtime) {
   const hardware = createHardwareDevice({
     state,
     heartbeat: () => {
-      if (client?.connected && state.snapshot().brokerReady)
+      if (client?.connected && state.snapshot().brokerReady && mayPublish())
         client.publish(`${prefix}/heartbeat`, "1", { qos: 0, retain: false });
     },
   });
   client = mqtt.connect(`mqtts://${host}:${port}`, {
     username: cfg.MQTT_USERNAME,
     password: cfg.MQTT_PASSWORD,
-    clientId: `uav-mission-${randomUUID().slice(0, 8)}`,
+    clientId: production ? "uav" + createHash("sha256").update(prefix).digest("hex").slice(0, 20)
+      : `uav-mission-${randomUUID().slice(0, 8)}`,
     rejectUnauthorized: true,
     clean: true,
     // The connect handler owns subscriptions so readiness follows its SUBACK on every connection.
     resubscribe: false,
     protocolVersion: 4,
-    reconnectPeriod: 5000,
+    reconnectPeriod: production ? 0 : 5000,
     connectTimeout: 15000,
     queueQoSZero: false,
   });
+  let epoch = 0, closed = false, reconnectTimer;
   client.on("connect", () => {
+    const connectionEpoch = ++epoch;
     state.setReady(false);
     client.subscribe(
       [`${prefix}/telemetry`, `${prefix}/ack`],
       { qos: 0 },
       (err, g) => {
-        if (err || g?.length !== 2 || g.some((x) => x.qos === 128)) return;
+        if (closed || connectionEpoch !== epoch || !mayPublish() ||
+            err || g?.length !== 2 || g.some((x) => x.qos === 128)) return;
         state.setReady(true);
         console.log("[MISSION MQTT] CONNECTED + SUBSCRIBED");
       },
     );
   });
   for (const e of ["close", "offline", "reconnect"])
-    client.on(e, () => state.setReady(false));
+    client.on(e, () => { epoch++; state.setReady(false); });
+  if (production) client.on("close", () => {
+    if (closed || reconnectTimer || !mayPublish()) return;
+    reconnectTimer = setTimeout(async () => {
+      reconnectTimer = null;
+      if (await owner.verify() && !closed) client.reconnect();
+    }, 5000);
+    reconnectTimer.unref();
+  });
   client.on("error", () => console.warn("[MISSION MQTT] Connection error"));
   client.on("message", (topic, payload, packet) => {
-    if (payload.length > 4096 || packet.retain) return;
+    if (closed || !mayPublish() || payload.length > 4096 || packet.retain) return;
     const isTelemetry = topic === prefix + "/telemetry";
     const timing = isTelemetry && process.env.MISSION_START_DIAGNOSTICS === "1";
     const subscriberAt = timing ? Date.now() : 0;
@@ -129,12 +142,24 @@ function connectHardware(realtime) {
     hardware.pump();
   }, 500);
   timer.unref();
+  let closing;
   return {
     hardware,
-    close() {
+    close({ safeStop = true } = {}) {
+      if (closed) return closing;
+      closed = true;
+      clearTimeout(reconnectTimer);
       clearInterval(timer);
-      hardware.stop("SERVER_STOPPING");
-      client.end(true);
+      const device = hardware.status();
+      if (safeStop && mayPublish() && (!production || device.missionId ||
+          device.telemetry && device.telemetry.deviceMode !== "IDLE")) hardware.stop("SERVER_STOPPING");
+      state.setReady(false);
+      if (production) closing = new Promise(resolve => client.end(false, {}, resolve));
+      else {
+        client.end(true);
+        closing = Promise.resolve();
+      }
+      return closing;
     },
   };
 }

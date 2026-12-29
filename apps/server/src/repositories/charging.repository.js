@@ -80,14 +80,16 @@ function createChargingStore(pool) {
     active: (db, id) => first(db || pool,
       "SELECT * FROM charging_sessions WHERE drone_id=$1 AND status='CHARGING'", [id]),
     session: (db, id) => first(db || pool, "SELECT * FROM charging_sessions WHERE id=$1", [id]),
-    latest: (db, id) => first(db, `SELECT c.* FROM charging_sessions c
+    latest: (db, id) => first(db, `SELECT c.*, c.finished_at=d.updated_at AS matches_drone_update
+      FROM charging_sessions c JOIN drones d ON d.id=c.drone_id
       WHERE c.drone_id=$1
       ORDER BY c.started_at DESC,(SELECT max(v.id) FROM drone_events v
         WHERE v.drone_id=c.drone_id AND v.event_type='CHARGING_STARTED'
           AND v.details->>'sessionId'=c.id::text) DESC NULLS LAST,c.id LIMIT 1`, [id]),
     hardwareCursor: (db, session) => first(db, `
-      SELECT details->>'bootId' AS boot_id,(details->>'seq')::bigint AS seq FROM drone_events
-      WHERE drone_id=$1 AND details->>'sessionId'=$2 AND event_type IN ('CHARGING_STARTED','CHARGING_ADC_ACCEPTED')
+      SELECT details->>'bootId' AS boot_id,(details->>'seq')::bigint AS seq,
+        COALESCE((details->>'dropCount')::integer,0) AS drop_count FROM drone_events
+      WHERE drone_id=$1 AND details->>'sessionId'=$2 AND event_type IN ('CHARGING_STARTED','CHARGING_ADC_ACCEPTED','CHARGING_ADC_CHECK')
       ORDER BY id DESC LIMIT 1`, [session.drone_id, session.id]),
     interruption: (db, session) => first(db, `
       SELECT details->>'reason' AS reason FROM drone_events

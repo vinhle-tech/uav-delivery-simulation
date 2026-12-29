@@ -20,7 +20,8 @@ function backendOrigin(value) {
   } catch {
     throw error();
   }
-  if (url.username || url.password || url.pathname !== "/" || url.search || url.hash ||
+  if ((!debug && ["localhost","127.0.0.1","[::1]"].includes(url.hostname)) ||
+      url.username || url.password || url.pathname !== "/" || url.search || url.hash ||
       (url.protocol !== "https:" && !(debug && url.protocol === "http:" && url.hostname === "127.0.0.1"))) {
     throw error();
   }

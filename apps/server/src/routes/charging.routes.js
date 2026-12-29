@@ -10,6 +10,10 @@ function attachChargingRoutes(app, service) {
     await fn(req, res);
   });
   app.get(root, route(async (req, res) => res.json(await service.status(req.params.droneId))));
+  app.post(sessions + "/:sessionId/recovery", route(async (req, res) => {
+    if (req.auth.user.role !== "ADMIN") reject(403, "FORBIDDEN", "Cần quyền ADMIN để khôi phục UAV.");
+    res.json(await service.recoverCharge(req.params.droneId, req.params.sessionId, req.auth.user.id));
+  }));
   app.post(root + "/commission", route(async (req, res) => {
     if (req.auth.user.role !== "ADMIN") reject(403, "FORBIDDEN", "Cần quyền ADMIN để kích hoạt UAV.");
     if (!req.is("application/json")) reject(415, "JSON_REQUIRED", "Cần application/json.");

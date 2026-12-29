@@ -54,12 +54,17 @@ async function launch(dev) {
   }
 }
 
-async function packageWindows() {
+async function packageWindows(cloud = false) {
   if (process.platform !== "win32" || !["x64", "arm64"].includes(process.arch)) {
     throw new Error("Packaging yêu cầu Windows x64 hoặc arm64.");
   }
+  const origin = cloud ? config.backendOrigin(undefined, { cloud: true }) : undefined;
+  const cloudFolder = cloud ? process.env.UAV_DESKTOP_CLOUD_OUTPUT ?? "cloud" : "cloud";
+  if (!/^cloud(?:-[a-z0-9]+)*$/.test(cloudFolder)) {
+    throw new Error("UAV_DESKTOP_CLOUD_OUTPUT phải là tên thư mục dạng cloud hoặc cloud-<tên>.");
+  }
   await buildRenderer();
-  const out = join(desktop, "out");
+  const out = cloud ? join(desktop, "out", cloudFolder) : join(desktop, "out");
   await mkdir(out, { recursive: true });
   const staging = await mkdtemp(join(out, ".package-"));
   try {
@@ -67,6 +72,7 @@ async function packageWindows() {
       await cp(join(desktop, file), join(staging, file), { recursive: true });
     }
     await writeFile(join(staging, "package.json"), JSON.stringify({ name, productName, version, main: "main.cjs" }));
+    if (origin) await writeFile(join(staging, "deployment-origin.json"), JSON.stringify({ origin }));
     const outputs = await packager({
       dir: staging, out, name: productName, platform: "win32", arch: process.arch,
       electronVersion: devDependencies.electron, asar: true, overwrite: true,
@@ -92,5 +98,6 @@ switch (process.argv[2]) {
   case "build": await buildRenderer(); break;
   case "start": await launch(false); break;
   case "package": await packageWindows(); break;
+  case "package:cloud": await packageWindows(true); break;
   default: throw new Error("Expected dev, build, start, or package.");
 }

@@ -37,6 +37,7 @@ type ChargingState = {
   active_session: ChargingSession | null;
   dock_recovery_mission_id: string | null;
   hardware_dock_initializable: boolean;
+  recoverable_charge_id?: string | null;
   dock_verified: boolean;
   connection: string | null;
   last_session: ChargingSession | null;
@@ -332,6 +333,13 @@ function Dashboard() {
       if (alive.current) setNotice("Đã ghi nhận " + selected.toUpperCase() + " được thu hồi về trạm.");
     });
   }
+  function recoverCharge(sessionId: string) {
+    if (!window.confirm("Xác nhận khôi phục UAV tại trạm sau phiên sạc gián đoạn?")) return;
+    void action(async () => {
+      await post(chargingPath(selected) + "/sessions/" + sessionId + "/recovery", {});
+      if (alive.current) setNotice("Đã khôi phục UAV tại trạm.");
+    });
+  }
   function confirmHardwarePad() {
     if (!window.confirm("Xác nhận UAV-01 mô phỏng đang ở bãi trạm khởi tạo?")) return;
     void action(async () => {
@@ -453,6 +461,7 @@ function Dashboard() {
                 {charging?.last_session?.status === "INTERRUPTED" && <p className="state-note" data-tone="warning" role="status">Phiên sạc gián đoạn · {charging.last_fault ?? "SAFETY_INTERLOCK"}</p>}
                 {isAdmin && recoveryMission && <button disabled={locked} onClick={() => recoverDock(recoveryMission)}>Thu hồi mô phỏng về trạm</button>}
                 {isAdmin && charging?.hardware_dock_initializable && <button disabled={locked} onClick={confirmHardwarePad}>Xác nhận bãi trạm khởi tạo</button>}
+                {isAdmin && charging?.recoverable_charge_id && <button disabled={locked} onClick={() => recoverCharge(charging.recoverable_charge_id!)}>Khôi phục sau gián đoạn sạc</button>}
               </>
             )}
           </section>

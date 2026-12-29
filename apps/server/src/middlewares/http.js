@@ -1,4 +1,18 @@
 const origins=new Set(['http://localhost:5173','http://127.0.0.1:5173','uav-desktop://app','https://uav-mobile.localhost']);
+if(process.env.NODE_ENV==='production'){
+ const native=['uav-desktop://app','https://uav-mobile.localhost'];
+ const allowed=(process.env.CORS_ALLOWED_ORIGINS||'').split(',').map(value=>value.trim()).filter(Boolean);
+ if(!allowed.length||allowed.some(value=>!native.includes(value)&&(!/^https:\/\/[^/]+$/.test(value)||!validOrigin(value))))
+  throw new Error('Set CORS_ALLOWED_ORIGINS to exact HTTPS web or supported native origins');
+ origins.clear();
+ for(const value of [...allowed,...native])origins.add(value);
+}
+function validOrigin(value){
+ try{
+  const url=new URL(value);
+  return url.origin===value&&!['localhost','127.0.0.1','[::1]'].includes(url.hostname);
+ }catch{return false;}
+}
 class HttpError extends Error {constructor(status,code,message){super(message);this.status=status;this.code=code;}}
 const reject=(status,code,message)=>{throw new HttpError(status,code,message);};
 const fail=(res,status,code,message)=>res.status(status).json({error:{code,message}});

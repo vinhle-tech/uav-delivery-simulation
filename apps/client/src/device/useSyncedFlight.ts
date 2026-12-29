@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import type {SimulationSnapshot} from '@uav/simulation-core';
 import {authFetch,errorMessage} from '../auth/session';
-const URL='http://127.0.0.1:3000/api/devices/uav-01/flight';
+const URL='/api/devices/uav-01/flight';
 interface SyncedFlight {flight:SimulationSnapshot;speed:number;fault:string|null;syncStatus:string;deviceMode:string|null;openedForHandover:boolean}
 export function useSyncedFlight(){
   const [data,setData]=useState<SyncedFlight|null>(null);

@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react';
-import {authFetch,errorMessage} from '../auth/session';
+import {authFetch,errorMessage,BASE} from '../auth/session';
 import {useAuth} from '../auth/useAuth';
 import { io } from 'socket.io-client';
 import './device-panel.css';
-const BASE = 'http://127.0.0.1:3000';
 interface Telemetry {deviceMode?:string;imuReady?:boolean;bootId?:string; seq:number; batterySimPct:number; uptimeMs:number; imu:{ax:number;ay:number;az:number}; motorPwm:number[]; cargoLock:string }
 interface CommandResult {commandId:string;value:string;status:string;reason:string|null;ack:{deviceMode:string;cargoLock:string}|null}
 interface DeviceSnapshot {deviceId:string;brokerReady:boolean;status:string;telemetry:Telemetry|null;receivedAt:number|null;lastCommand:CommandResult|null;revision:number}

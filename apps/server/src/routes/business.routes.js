@@ -1,7 +1,6 @@
 const {asyncRoute}=require('../middlewares/http');
 const controller=require('../controllers/business.controller');
-module.exports=(app,io,runtime)=>{const c=controller(io,runtime);
- app.get('/health',asyncRoute(c.health));
+module.exports=(app,io,runtime,{demo=true}={})=>{const c=controller(io,runtime);
  app.get('/api/drones',asyncRoute(c.drones));
  app.get('/api/incidents',asyncRoute(c.incidents));
  app.get('/api/orders',asyncRoute(c.orders));
@@ -11,5 +10,5 @@ module.exports=(app,io,runtime)=>{const c=controller(io,runtime);
  app.get('/api/missions/:id',asyncRoute(c.mission));
  app.post('/api/missions',asyncRoute(c.createMission));
  app.post('/api/missions/:id/:action',asyncRoute(c.transition));
- app.post('/api/demo/telemetry',asyncRoute(c.telemetry));
+ if(demo)app.post('/api/demo/telemetry',asyncRoute(c.telemetry));
 };

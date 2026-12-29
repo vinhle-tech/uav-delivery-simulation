@@ -112,6 +112,20 @@
 .order-list li { padding: 6px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .order-list li:hover { background: var(--blue-surface); }
 .order-list > p { padding-inline: 8px; }
+.map-source-notice {
+  position: absolute;
+  left: 14px;
+  bottom: 44px;
+  max-width: min(370px, calc(100% - 28px));
+  margin: 0;
+  padding: 7px 10px;
+  background: var(--card);
+  color: var(--text);
+  border: 1px solid var(--line-blue);
+  border-radius: 8px;
+  font-size: 12px;
+  pointer-events: none;
+}
 .map-legend {
   position: absolute;
   top: 14px;

@@ -9,6 +9,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        registerPlugin(UavSessionVault.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         var bars = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());

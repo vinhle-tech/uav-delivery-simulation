@@ -1,15 +1,15 @@
 "use strict";
 
-const backendOrigin = () => {
+const backendOrigin = (value = process.env.UAV_DESKTOP_BACKEND_URL, { cloud = false } = {}) => {
   const invalid = () => new Error("UAV_DESKTOP_BACKEND_URL phải là HTTPS origin hoặc HTTP loopback.");
   let url;
   try {
-    url = new URL(process.env.UAV_DESKTOP_BACKEND_URL ?? "http://127.0.0.1:3000");
+    url = new URL(value || (cloud ? "" : "http://127.0.0.1:3000"));
   } catch {
     throw invalid();
   }
   const loopback = ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname);
-  if ((url.protocol !== "https:" && !(url.protocol === "http:" && loopback)) ||
+  if ((cloud && loopback) || (url.protocol !== "https:" && !(url.protocol === "http:" && loopback && !cloud)) ||
       url.username || url.password || url.pathname !== "/" || url.search || url.hash) {
     throw invalid();
   }

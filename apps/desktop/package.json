@@ -9,6 +9,7 @@
     "build": "node tooling.mjs build",
     "start": "node tooling.mjs start",
     "package:win": "node tooling.mjs package",
+    "package:win:cloud": "node tooling.mjs package:cloud",
     "test": "node tests/smoke.mjs"
   },
   "devDependencies": {

@@ -57,6 +57,22 @@
   font-weight: 650;
 }
 .auth-submit:hover:not(:disabled) { background: var(--primary-hover); border-color: var(--primary-hover); }
+.auth-card .auth-remember {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  cursor: pointer;
+}
+.auth-card .auth-remember input {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  accent-color: var(--primary);
+}
 .auth-card button:disabled, .auth-account button:disabled {
   border-color: var(--line);
   background: var(--surface);

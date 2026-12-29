@@ -62,6 +62,14 @@ function hardwareAtPad(drone, sample) {
     pad.lat === Number(drone.latitude) && pad.lon === Number(drone.longitude) && pad.bootId === sample.bootId;
 }
 
+function recoverableCharge(drone, session, active, view) {
+  const { sample } = hardwareSample(view);
+  return drone.id === HARDWARE_DRONE && drone.status === "EMERGENCY" && !active &&
+    !safetyBlock(drone) && session?.status === "INTERRUPTED" && session.stop_reason === "SAFETY_INTERLOCK" &&
+    session.station_id === drone.station_id && session.matches_drone_update &&
+    !!sample && hardwareAtPad(drone, sample);
+}
+
 function startBlock(drone, session, target, view) {
   const hw = drone.id === HARDWARE_DRONE;
   if (!isSoftwareDrone(drone.id) && (!hw || !view)) return reason("CHARGING_NOT_SUPPORTED", "UAV chưa hỗ trợ sạc tại trạm.");
@@ -137,8 +145,14 @@ function createChargingService({ store, rate = 10, clock = db => store.now(db), 
       if (!hardwareAtPad(drone, sample)) return interrupt(db, drone, session, now, "DOCK_NOT_VERIFIED", actor);
       if (sample.seq < Number(cursor.seq)) return interrupt(db, drone, session, now, "TELEMETRY_OUT_OF_ORDER", actor);
       if (sample.seq > Number(cursor.seq)) {
-        if (sample.batterySimPct < current) return interrupt(db, drone, session, now, "ADC_DECREASED", actor);
-        observed = sample;
+        const belowTolerance = current - sample.batterySimPct > 2;
+        const consecutive = sample.seq === Number(cursor.seq) + 1;
+        const dropCount = belowTolerance ? (consecutive ? Number(cursor.drop_count || 0) : 0) + 1 : 0;
+        const evidence = { bootId:sample.bootId, seq:sample.seq, adcBatteryPct:sample.batterySimPct,
+          previousBatteryPct:current, dropCount };
+        if (dropCount >= 3) return interrupt(db, drone, session, now, "ADC_DECREASED", actor, evidence);
+        if (sample.batterySimPct > current) observed = sample;
+        else if (dropCount || cursor.drop_count) await store.audit(db, session, "CHARGING_ADC_CHECK", null, evidence);
       }
       battery = observed ? Math.min(target, observed.batterySimPct) : current;
     } else {
@@ -156,10 +170,14 @@ function createChargingService({ store, rate = 10, clock = db => store.now(db), 
     return present(next);
   }
 
-  async function interrupt(db, drone, session, now, detail, actor) {
+  async function interrupt(db, drone, session, now, detail, actor, evidence = {}) {
+    const sample = drone.id === HARDWARE_DRONE ? hardware?.status()?.telemetry : null;
+    const observation = drone.id === HARDWARE_DRONE ? { bootId:sample?.bootId ?? null,
+      seq:sample?.seq ?? null, adcBatteryPct:sample?.batterySimPct ?? null,
+      previousBatteryPct:Number(session.current_battery_pct) } : {};
     const next = await store.update(db, session.id, session.current_battery_pct, "INTERRUPTED", "SAFETY_INTERLOCK", null, now);
     if (drone.status === "CHARGING") await store.updateDrone(db, drone.id, "EMERGENCY", drone.battery_pct, now);
-    await store.audit(db, next, "CHARGING_INTERRUPTED", actor, { reason: detail });
+    await store.audit(db, next, "CHARGING_INTERRUPTED", actor, { reason: detail, ...observation, ...evidence });
     return present(next);
   }
 
@@ -187,8 +205,27 @@ function createChargingService({ store, rate = 10, clock = db => store.now(db), 
           connection: id === HARDWARE_DRONE ? view?.status ?? "OFFLINE" : null,
           last_session: present(latest), last_fault: lastFault?.reason ?? null,
           hardware_dock_initializable: id === HARDWARE_DRONE && !drone.last_mission_id && blocked?.code === "DOCK_NOT_VERIFIED",
+          recoverable_charge_id: recoverableCharge(drone, latest, active, view) ? latest.id : null,
           dock_recovery_mission_id: blocked?.code === "DOCK_NOT_VERIFIED" && recoveryHome(drone) ? drone.last_mission_id : null };
       }, { readOnly: true });
+    },
+    async recoverCharge(id, sessionId, actor) {
+      return store.transaction(async db => {
+        const drone = await lock(db, id);
+        const session = await store.latest(db, id);
+        const active = await store.active(db, id);
+        const now = await clock(db);
+        const view = hardware?.status();
+        if (session?.id !== sessionId || !recoverableCharge(drone, session, active, view))
+          reject(409, "CHARGING_RECOVERY_NOT_ALLOWED", "UAV chưa đủ điều kiện khôi phục sau sạc.");
+        const sample = view.telemetry;
+        await store.updateDrone(db, id, "AVAILABLE", sample.batterySimPct, now);
+        await store.audit(db, session, "CHARGING_RECOVERED", actor, {
+          bootId:sample.bootId, seq:sample.seq, adcBatteryPct:sample.batterySimPct,
+          previousBatteryPct:Number(drone.battery_pct), before:"EMERGENCY", after:"AVAILABLE"
+        });
+        return { status:"AVAILABLE", sessionId };
+      });
     },
     async commissionSoftware(id, body, actor) {
       if (body?.confirmSimulatedPlacement !== true || typeof body.stationId !== "string" ||

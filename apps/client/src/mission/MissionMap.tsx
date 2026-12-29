@@ -1,9 +1,11 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import {
   CesiumWidget,
   ImageryLayer,
   OpenStreetMapImageryProvider,
+  GridImageryProvider,
+  Credit,
   EllipsoidTerrainProvider,
   Cartesian3,
   Color,
@@ -43,6 +45,7 @@ export default function MissionMap({
 }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const viewer = useRef<CesiumWidget | null>(null);
+  const [mapFallback, setMapFallback] = useState(false);
 
   const refs = useRef({
     drones,
@@ -111,25 +114,55 @@ export default function MissionMap({
 
   useEffect(() => {
     let v: CesiumWidget | undefined;
+    let removeErrorListener: (() => void) | undefined;
 
     try {
       if (!container.current) return;
 
-      v = new CesiumWidget(container.current, {
-        baseLayer: new ImageryLayer(
-          new OpenStreetMapImageryProvider({
-            url: "https://tile.openstreetmap.org/",
-          }),
-        ),
+      const desktop = Boolean(window.uavDesktop);
+      const imagery = new OpenStreetMapImageryProvider({
+        url: "https://tile.openstreetmap.org/",
+        ...(desktop && {
+          credit: new Credit('© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors', true),
+        }),
+      });
+      const baseLayer = new ImageryLayer(imagery);
+      const widget = new CesiumWidget(container.current, {
+        baseLayer,
         terrainProvider: new EllipsoidTerrainProvider(),
 
         requestRenderMode: true,
         maximumRenderTimeChange: Infinity,
       });
-
-      viewer.current = v;
-
-
+      v = widget;
+      viewer.current = widget;
+      if (desktop) {
+        let failures = 0;
+        let lastFailureAt = -Infinity;
+        let switching = false;
+        removeErrorListener = imagery.errorEvent.addEventListener((failure) => {
+          failure.retry = false;
+          if (switching) return;
+          const now = performance.now();
+          failures = now - lastFailureAt <= 8000 ? failures + 1 : 1;
+          lastFailureAt = now;
+          const status = failure.error?.statusCode;
+          if (status !== 403 && status !== 429 && failures < 3) return;
+          switching = true;
+          // Defer removal until Cesium finishes processing the failed tile.
+          queueMicrotask(() => {
+            if (widget.isDestroyed()) return;
+            widget.imageryLayers.remove(baseLayer);
+            widget.imageryLayers.addImageryProvider(new GridImageryProvider({
+              color: Color.fromCssColorString("#9db5c7"),
+              glowColor: Color.TRANSPARENT,
+              backgroundColor: Color.fromCssColorString("#edf5fa"),
+            }), 0);
+            setMapFallback(true);
+            widget.scene.requestRender();
+          });
+        });
+      }
     } catch (e) {
       err.current(e instanceof Error ? e.message : String(e));
 
@@ -141,6 +174,7 @@ export default function MissionMap({
     }
 
     return () => {
+      removeErrorListener?.();
       if (v && !v.isDestroyed()) {
         v.destroy();
       }
@@ -331,6 +365,11 @@ export default function MissionMap({
       <button className="overview-btn" onClick={focus}>
         Đến UAV đang chọn
       </button>
+      {mapFallback && (
+        <p className="map-source-notice" role="status">
+          Bản đồ nền tạm thời không khả dụng. Vị trí UAV, điểm giao hàng và tuyến bay vẫn hiển thị.
+        </p>
+      )}
       {drones.some(drone => routeIds.includes(drone.id)) && (
         <ul className="map-legend" aria-label="Màu tuyến UAV">
           {routeIds.filter(id => drones.some(drone => drone.id === id)).map(id => (

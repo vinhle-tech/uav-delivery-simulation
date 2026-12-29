@@ -1,20 +1,34 @@
 const fs=require('node:fs');const path=require('node:path');const {createHash}=require('node:crypto');
-const {pool,assertTestDb}=require('../src/db');
+const {pool,assertTestDb,assertDatabase}=require('../src/db');
+const {production}=require('../src/config/env');
 const root=path.resolve(__dirname,'../../..','database');
 const files=['migrations/001_baseline.sql','seeds/001_demo.sql','migrations/002_auth.sql','migrations/003_mission_execution.sql'];
-const steps=[
+const localSteps=[
  ...files.map(name=>({name})),
  {name:'seeds/002_runtime_demo.sql',freshOnly:true},
  {name:'migrations/004_station_charging.sql'},
  {name:'seeds/003_charging_demo.sql',freshOnly:true},
  {name:'seeds/004_delivery_points.sql'},
 ];
+const steps=production?[
+ ...['001_baseline','002_auth','003_mission_execution','004_station_charging'].map(name=>({name:'migrations/'+name+'.sql'})),
+ {name:'seeds/production/001_catalog.sql'},
+ {name:'seeds/004_delivery_points.sql'},
+]:localSteps;
 (async()=>{const db=await pool.connect();try{
- await assertTestDb(db);await db.query('BEGIN');await db.query('SELECT pg_advisory_xact_lock(730031)');
+ await (production?assertDatabase:assertTestDb)(db);
+ await db.query('BEGIN');await db.query('SELECT pg_advisory_xact_lock(730031)');
  const exists=await db.query("SELECT to_regclass('public.schema_migrations') AS ledger");
  if(!exists.rows[0].ledger){const r=await db.query("SELECT tablename FROM pg_tables WHERE schemaname='public'");if(r.rowCount)throw Error('New empty test database required for baseline; existing tables left untouched');}
  await db.query('CREATE TABLE IF NOT EXISTS schema_migrations (name TEXT PRIMARY KEY, sha256 TEXT NOT NULL, applied_at TIMESTAMPTZ NOT NULL DEFAULT now())');
  const fresh=!exists.rows[0].ledger;
+ if(production){
+  const entries=await db.query('SELECT name FROM schema_migrations');
+  if(entries.rows.some(row=>!steps.some(step=>step.name===row.name)))
+   throw Error('Unexpected migration in cloud ledger');
+  if(!fresh&&!entries.rows.some(row=>row.name==='seeds/production/001_catalog.sql'))
+   throw Error('Existing database has no production bootstrap marker');
+ }
  for(const {name,freshOnly} of steps){
   const r=await db.query('SELECT sha256 FROM schema_migrations WHERE name=$1',[name]);
   if(freshOnly&&!fresh&&!r.rowCount)continue;

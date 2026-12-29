@@ -55,9 +55,36 @@ test("hardware charging advances only on safe newer ADC, with independent softwa
   assert.equal((await service.status(hardwareId)).last_fault, "TELEMETRY_STALE");
   assert.equal((await service.status(hardwareId)).status, "EMERGENCY");
 
-  // The fixture explicitly places the inactive UAV back on the pad for the separate reboot case.
-  await pool.query("UPDATE drones SET status='AVAILABLE' WHERE id=$1", [hardwareId]);
+  await assert.rejects(service.recoverCharge(hardwareId,h3.id,actor), e => e.code === "CHARGING_RECOVERY_NOT_ALLOWED");
   online = "ONLINE";
+  await service.recoverCharge(hardwareId, h3.id, actor);
+  const noise = await begin(hardwareId,100);
+  const observe = async pct => {
+    t = {...t, seq:t.seq+1, batterySimPct:pct};
+    return tick(noise,hardwareId);
+  };
+  for (const pct of [88,85,84,89,90,86]) {
+    assert.equal((await observe(pct)).current_battery_pct,90);
+    assert.equal((await service.status(hardwareId)).active_session.id,noise.id);
+  }
+  service = make();
+  assert.equal((await tick(noise,hardwareId)).status,"CHARGING");
+  assert.equal((await observe(85)).status,"CHARGING");
+  assert.equal((await observe(84)).status,"INTERRUPTED");
+  const event = (await pool.query("SELECT details FROM drone_events WHERE event_type='CHARGING_INTERRUPTED' AND details->>'sessionId'=$1",[noise.id])).rows[0].details;
+  assert.deepEqual([event.reason,event.previousBatteryPct,event.adcBatteryPct,event.seq,event.bootId,event.dropCount],
+    ["ADC_DECREASED",90,84,t.seq,t.bootId,3]);
+  await service.recoverCharge(hardwareId,noise.id,actor);
+  assert.equal((await service.get(hardwareId,noise.id)).status,"INTERRUPTED");
+  const full = await begin(hardwareId,100);
+  t = {...t, seq:t.seq+1, batterySimPct:100};
+  assert.equal((await tick(full,hardwareId)).status,"COMPLETED");
+  t = {...t, seq:t.seq+1, batterySimPct:90};
+  const disconnected = await begin(hardwareId,100);
+  online = "OFFLINE";
+  assert.equal((await tick(disconnected,hardwareId)).status,"INTERRUPTED");
+  online = "ONLINE";
+  await service.recoverCharge(hardwareId,disconnected.id,actor);
   const h4 = await begin(hardwareId, 100);
   t = { ...t, bootId: "test-boot-2", seq: 1, batterySimPct: 100 };
   assert.equal((await tick(h4, hardwareId)).status, "INTERRUPTED");

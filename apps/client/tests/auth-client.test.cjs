@@ -48,3 +48,58 @@ test('failed logout keeps session for retry',async()=>{
 test('token never sent to external origin',async()=>{
  const {client,calls}=fixture(()=>{throw Error('unexpected');});await client.login(user.email,'demo');await assert.rejects(client.authFetch('https://example.com/api/drones'));assert.equal(calls.length,1);
 });
+test('remembered browser session keeps refresh token in the cookie path and retries restoration after outage',async()=>{
+ const origin='https://app.example.invalid';
+ const calls=[], metadata=new Map();
+ const browserResult={user,accessToken:'access-web',expiresIn:900,sessionExpiresAt:'2099-01-01T00:00:00Z',sessionId:'browser-session'};
+ const settings={browserOrigin:origin,storage:()=>({
+   getItem:k=>metadata.get(k)??null,setItem:(k,v)=>metadata.set(k,v),removeItem:k=>metadata.delete(k),
+ })};
+ let offline=false,loggedOut=false;
+ const request=async(url,i)=>{
+   calls.push({url,body:JSON.parse(i.body),credentials:i.credentials,guard:i.headers['X-UAV-Session']});
+   if(offline)throw new TypeError('network down');
+   if(url.endsWith('/logout')){loggedOut=true;return new Response(null,{status:204});}
+   return loggedOut?json({},401):json(browserResult);
+ };
+ await createAuthClient(request,settings).login(user.email,'demo',true);
+ assert.deepEqual(calls[0],{url:origin+'/api/auth/browser/login',body:{email:user.email,password:'demo'},credentials:'same-origin',guard:'1'});
+ const reloaded=createAuthClient(request,settings);
+ offline=true;
+ await reloaded.restore();
+ assert.equal(reloaded.getSnapshot().restoring,'retry');
+ offline=false;
+ await reloaded.restore();
+ assert.equal(calls[1].body.requestId,calls[2].body.requestId);
+ assert.equal(reloaded.getSnapshot().session.refreshToken,undefined);
+ await reloaded.logout();
+ assert.equal(metadata.size,0);
+ const afterLogout=createAuthClient(request,settings);
+ await afterLogout.restore();
+ assert.equal(afterLogout.getSnapshot().session,null);
+});
+
+test('native remembered session writes only the rotating refresh credential to the vault',async()=>{
+ let value=null;
+ const settings={native:true,vault:()=>({
+   read:async()=>value,write:async next=>{value=next;},clear:async()=>{value=null;},
+ })};
+ const expiry='2099-01-01T00:00:00Z';
+ const request=async(url,i)=>{
+   if(url.endsWith('/logout'))return new Response(null,{status:204});
+   if(url.endsWith('/refresh')){
+     assert.equal(JSON.parse(i.body).refreshToken,'refresh-1');
+     return json({...session(2),sessionExpiresAt:expiry});
+   }
+   return json({...session(1),sessionExpiresAt:expiry});
+ };
+ await createAuthClient(request,settings).login(user.email,'demo',true);
+ assert.match(value,/refresh-1/);
+ assert.doesNotMatch(value,/access-1|demo/);
+ const reopened=createAuthClient(request,settings);
+ await reopened.restore();
+ assert.equal(reopened.getSnapshot().session.accessToken,'access-2');
+ assert.match(value,/refresh-2/);
+ await reopened.logout();
+ assert.equal(value,null);
+});

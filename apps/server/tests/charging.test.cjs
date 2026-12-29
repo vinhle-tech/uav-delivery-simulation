@@ -57,4 +57,7 @@ test("charging POST wraps the created session and returns the same nested ID on 
   assert.equal(created.body.replayed, false);
   assert.deepEqual(await post(), { status: 200, body: { session: created.body.session, replayed: true } });
   assert.equal(startAudits, 1);
+  const recover = routes.get("/api/drones/:droneId/charging/sessions/:sessionId/recovery");
+  await assert.rejects(recover({ auth:{user:{role:"OPERATOR"}} }, {}, error => {throw error;}),
+    error => error.status === 403);
 });
