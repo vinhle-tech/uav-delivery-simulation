@@ -1,5 +1,12 @@
 # UAV Delivery Simulation System
 
+## Demo Cloud và bàn giao RC3
+
+- Mở [Web chính thức](https://uav-delivery-system.vercel.app/) hoặc chạy EXE trong thư mục Windows portable của RC3. Giữ cả thư mục khi chuyển sang máy khác.
+- Cài APK Cloud trên Android qua ứng dụng Files hoặc dùng `adb install -r <apk>`. Kết nối bằng Wi-Fi hoặc dữ liệu di động. Cả ba ứng dụng dùng Backend Cloud HTTPS, nên máy demo không cần Backend, PostgreSQL hoặc ADB reverse cục bộ.
+- UAV-01 dùng ESP32 mô phỏng trong Wokwi Web. Dùng `diagram.json` trong ESP32 Demo Kit và ELF Cloud do người quản trị cấp riêng. Chỉ mở một phiên UAV-01. UAV-02 và UAV-03 dùng Software Runtime trên Backend Cloud.
+- Thành viên phát triển cục bộ xem [hướng dẫn RC3](docs/02-architecture/rc3-handoff.md). Tra [runbook Cloud](docs/02-architecture/production-runbook.md) về troubleshoot, backup, restore và Railway Free Trial.
+
 ## 1. Giới thiệu
 
 Hệ thống điều phối, giám sát và mô phỏng UAV giao hàng

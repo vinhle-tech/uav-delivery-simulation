@@ -2,6 +2,8 @@
 
 Ngày 09/12/2026 · Nhánh `feature/phase3` · Mốc ứng dụng `1dcd62d`. Lượt retest dùng fixture `uav_delivery_charging_isolated_points_20261207` (OID **35066**), firmware test riêng và build UI cuối ngày 09/12/2026. SIT lịch sử giữ **14/15 PASS** và MP-13 lịch sử **FAIL, tạm hoãn**. Kết quả retest ghi riêng bên dưới. [Biên bản chuẩn bị](final-hardware-testing-preparation.md)
 
+**Nghiệm thu tổng hợp ngày 29/12/2026 đạt 8/8 PASS.** HW-05 đạt khi kết hợp bằng chứng giao hàng và quay về trạm ngày 09/12 với bằng chứng sạc hoàn tất trên Wokwi Web ngày 29/12. Xem mục nghiệm thu cuối tài liệu.
+
 ## Preflight
 
 - Người dùng xác nhận EMQX Monitor → Clients hiển thị No Data và còn **4 phút Wokwi CI**. MCP cục bộ trước lượt chạy trả `running=false`, `connected=false`. CLI và 11 công cụ MCP hiện có không cung cấp số dư quota. Ước tính Point B theo tốc độ 6 m/s, hành trình 296 m một chiều, tốc độ lên/hạ 3 m/s và chênh cao 33 m là khoảng **143 giây bay danh định**, chưa tính boot, bàn giao và sạc. [Giới hạn Wokwi CI](https://docs.wokwi.com/wokwi-ci/getting-started#simulation-time-and-limits)
@@ -102,3 +104,15 @@ Kiểm tra lại bằng transaction chỉ đọc xác nhận UAV-01 **EMERGENCY,
 - Phương án không dùng thêm CI quota là ca sạc tại bàn với ESP32 DevKit và cảm biến tương thích, nếu có thiết bị và firmware test được cấp phép kết nối MQTT. Dùng fixture cô lập và xác minh đường recovery/dock trước. Giới hạn ca thử ở một phiên sạc, ghi mẫu ADC, cùng ID phiên, audit ADC, một audit COMPLETED và trạng thái UAV sau đạt 100%. Firmware mô phỏng hiện dùng giả định môi trường Wokwi, nên cần kiểm tra khả năng chạy trên thiết bị thật và cấu hình Wi-Fi trước khi chọn phương án. Chưa xác minh khả năng dùng Wokwi for VS Code với MQTT/TLS của dự án mà không tiêu hao CI quota. Lượt audit dùng **0 quota**, số dư trên dashboard chưa đo lại. Giữ tài khoản MQTT test cho tới quyết định của người dùng. [Wokwi Offline Mode](https://docs.wokwi.com/vscode/offline-mode)
 - Chốt manifest Web production, gói Windows kèm `resources/app.asar`, APK, SHA-256 và cấu hình Backend tương ứng. Ghi rõ APK đã thử là bản debug qua ADB reverse. Chuẩn bị HTTPS và quy trình ký release nếu phát hành.
 - Chuẩn bị hướng dẫn cài và chạy Backend/PostgreSQL, cấu hình mẫu, checklist smoke từng nền tảng và danh sách giới hạn đã biết. Loại `.env` thật, MQTT credential, firmware có credential, backup và log test khỏi gói chia sẻ. Giữ riêng bằng chứng nghiệm thu và backup.
+
+## Nghiệm thu HW-05 ngày 29/12/2026
+
+| Lượt | Bằng chứng |
+|---|---|
+| 09/12 · Fixture OID 35066 | UAV-01 giao tại Point B, quay về Station-01 và bắt đầu sạc ở 85%. Harness đọc sai ID nên chưa xác minh được hoàn tất sạc. Kết quả lượt này vẫn là 7/8 PASS. |
+| 27/12 · Demo cổng 55432 | Phiên `1f1321f5-552c-4b2d-959b-ffafb4e54b6a` bắt đầu ở 78%, gián đoạn ở 93% với lý do `ADC_DECREASED`, audit #14. ADMIN đã khôi phục UAV-01 qua API và ghi audit #15. Phiên cũ vẫn `INTERRUPTED` ở 93%. |
+| 29/12 · Wokwi Web và demo cổng 55432 | Người dùng điều chỉnh biến trở. Transaction chỉ đọc trên `uav_delivery_phase3_test` tại `127.0.0.1:55432` xác minh phiên mới nhất `249408df-8db4-443c-8688-c5e29388d2ba` bắt đầu lúc 14:21:37, hoàn tất lúc 14:21:43 giờ Việt Nam, trạng thái `COMPLETED`, mục tiêu và pin cuối đều 100%, lý do `TARGET_REACHED`. |
+
+Audit cùng boot `44277e57-3495441c` ghi ADC 78% tại seq 40 (bắt đầu, #17), 94% tại seq 45 (#18) và 100% tại seq 46 (#19). Audit `CHARGING_COMPLETED` #20 ghi đúng Session ID và ADC 100%. UAV-01 ở `AVAILABLE`, pin 100%, tại Station-01. Cụm demo có 0 phiên sạc active. Lượt bổ sung thực tế bắt đầu ở **78%**. Mốc 85% được ghi nhận ở lượt 09/12.
+
+**HW-05 PASS. Final Hardware Testing tổng hợp 8/8 PASS.** Nghiệm thu kết hợp giao hàng và quay về trạm của lượt 09/12 với sạc trực tiếp hoàn tất của lượt 29/12. Kết quả gián đoạn của các lượt trước và MP-13 lịch sử được giữ trong biên bản. Lượt đối soát này chỉ truy vấn demo, dùng 0 phút Wokwi CI. Đóng gói chờ phê duyệt.
